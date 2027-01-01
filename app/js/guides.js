@@ -183,7 +183,7 @@ export const EXTRA = {
     draw: () => line('M60 90h180v220H60zM60 270l60-64 46 46 30-28 44 46') + circle(196, 144, 18) },
 };
 
-export const guidesFor = mode => [...GUIDES.filter(g => g.mode === mode), EXTRA.grid, EXTRA.ghost, EXTRA.none];
+export const guidesFor = mode => [EXTRA.none, ...GUIDES.filter(g => g.mode === mode), EXTRA.grid, EXTRA.ghost];
 
 export function guideSVG(g, { thumb = false } = {}) {
   const [w, h] = SIZES[g.ratio];

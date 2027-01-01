@@ -64,6 +64,7 @@ Run the tests with `npm test` (Node 22 or newer).
 - A website cannot put photos in the gallery by itself. On iPhone, **Save to Photos** opens the share sheet, where you tap **Save Image**. On Android the photo goes to the Download folder.
 - The guidance uses outlines, phone angle and brightness. It does not recognise what is in the photo.
 - Photos are captured from the live video, so they have fewer pixels than your phone's own camera app.
+- Camera settings (adjustments, film, guide, timer, zoom, front or back camera) are remembered on each phone separately.
 - Shoot with the phone upright. Wide guides are cropped for you.
 - Without the login, browsers can clear stored photos, so save the ones you want to keep.
 - With the login, photos wait on the phone when there is no internet and upload later. The camera works offline; opening an older photo does not.

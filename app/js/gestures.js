@@ -1,4 +1,4 @@
-// One finger drags, two fingers pinch. Calls onMove({dx, dy, scale}) and onEnd({tap, x, y}).
+// One finger drags, two fingers pinch. Calls onStart({x, y}), onMove({dx, dy, scale}) and onEnd({tap, x, y}).
 export function gestures(el, { onStart, onMove, onEnd }) {
   const pts = new Map(); let moved = 0;
   const spread = () => { const [a, b] = [...pts.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
@@ -6,7 +6,7 @@ export function gestures(el, { onStart, onMove, onEnd }) {
   el.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
     el.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 1) { moved = 0; onStart?.(); }
+    if (pts.size === 1) { moved = 0; onStart?.({ x: e.clientX, y: e.clientY }); }
   });
   el.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId) || pts.size > 2) return;

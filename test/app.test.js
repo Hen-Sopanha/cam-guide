@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { GUIDES, SIZES, guideSVG, guidesFor } from '../app/js/guides.js';
 import { attitude, advise, aimPoint, brighten, meterLight } from '../app/js/level.js';
-import { coverCrop, editCrop } from '../app/js/geometry.js';
+import { coverCrop, editCrop, dragBox, turnBox, wholePicture } from '../app/js/geometry.js';
 import { FILMS, mix, PARAMS } from '../app/js/looks.js';
 
 const near = (a, b, e = .01) => assert.ok(Math.abs(a - b) < e, `${a} is not near ${b}`);
@@ -51,6 +51,24 @@ test('crops keep their ratio and stay inside the photo', () => {
     }
   }
 });
+test('free crop', () => {
+  const e = { angle: 0, turns: 0, ratio: 0, zoom: 1, x: 0, y: 0, box: [.5, 0, .5, .25] }, b = editCrop(4000, 2000, e);
+  near(b.w, 2000); near(b.h, 500); near(b.x, 1000); near(b.y, -750);
+  for (const angle of [-20, 9, 20]) for (const turns of [0, 1]) for (const box of [[0, 0, .3, .2], [.7, .8, .3, .2], [0, 0, 1, 1]]) {
+    const c = editCrop(3000, 4000, { ...e, angle, turns, box }), a = -angle * Math.PI / 180;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const x = sx * c.w / 2, y = sy * c.h / 2;
+      assert.ok(Math.abs(c.x + x * Math.cos(a) - y * Math.sin(a)) <= c.W / 2 + .01 && Math.abs(c.y + x * Math.sin(a) + y * Math.cos(a)) <= c.H / 2 + .01, 'no empty corners');
+    }
+  }
+  const eq = (a, b) => a.forEach((v, i) => near(v, b[i], 1e-9));
+  eq(dragBox([.2, .2, .5, .5], { move: true }, 9, -9), [.5, 0, .5, .5]);
+  eq(dragBox([.2, .2, .5, .5], { l: true, t: true }, -.1, .1), [.1, .3, .6, .4]);
+  eq(dragBox([.2, .2, .5, .5], { r: true }, -9, 0), [.2, .2, .08, .5]);
+  eq(turnBox(turnBox([.1, .2, .3, .4], true), false), [.1, .2, .3, .4]);
+  assert.equal(wholePicture(e).box, null);
+});
+test('no guide comes first', () => { for (const m of ['food', 'people', 'scenery']) assert.equal(guidesFor(m)[0].id, 'none'); });
 test('films give safe values', () => { for (const f of FILMS) for (const k of PARAMS) assert.ok(Number.isFinite(mix(f.id, 1, { grain: 1, fade: 1 })[k])); });
 test('no secret key in the public config', () => {
   const key = readFileSync('app/js/config.js', 'utf8').match(/SUPABASE_KEY = '(.*)'/)[1];
