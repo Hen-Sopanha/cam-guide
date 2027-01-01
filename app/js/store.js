@@ -1,5 +1,6 @@
-// The roll: photos kept in this browser with IndexedDB. Nothing is uploaded.
-// If storage is blocked (some private modes), photos stay in memory until the page closes.
+// This phone's own storage (IndexedDB). Without an account it holds the photos.
+// With one, it holds photos until they are uploaded, and after that only small previews.
+// If storage is blocked (some private modes), everything stays in memory until the page closes.
 const memory = new Map();
 let dbPromise;
 const open = () => dbPromise ||= new Promise((ok, no) => {
@@ -11,13 +12,20 @@ async function run(mode, fn) {
   const db = await open();
   return new Promise((ok, no) => {
     const tx = db.transaction('shots', mode), req = fn(tx.objectStore('shots'));
-    tx.oncomplete = () => ok(req.result); tx.onerror = tx.onabort = () => no(tx.error);
+    tx.oncomplete = () => ok(req?.result); tx.onerror = tx.onabort = () => no(tx.error);
   });
 }
-// Returns false when the photo could only be kept in memory.
-export async function put(shot) {
-  try { await run('readwrite', s => s.put(shot)); memory.delete(shot.id); return true; }
-  catch { memory.set(shot.id, shot); return false; }
+// Reads a photo and writes back what fn returns, in one step, so an edit and an upload can never undo each other.
+// fn gets undefined for a new photo and may return undefined to leave things alone.
+// Returns { shot, kept }. kept is false when the photo could only be held in memory.
+export async function update(id, fn) {
+  let shot;
+  if (!memory.has(id)) {
+    try { await run('readwrite', s => { const r = s.get(id); r.onsuccess = () => { shot = fn(r.result); if (shot) s.put(shot); }; }); return { shot, kept: true }; }
+    catch { /* fall back to memory */ }
+  }
+  shot = fn(memory.get(id)); if (shot) memory.set(id, shot);
+  return { shot, kept: false };
 }
 export async function all() {
   let list = [];

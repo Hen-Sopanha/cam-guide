@@ -169,6 +169,14 @@ input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; backgroun
 .note { font-size: 14px; font-weight: 400; color: var(--dim); }
 .roll > .note { margin-top: auto; padding: 12px 18px max(14px, env(safe-area-inset-bottom)); }
 
+.account { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 14px 8px; padding: 10px 10px 10px 16px; border-radius: 16px; background: var(--panel); }
+.account p { min-width: 0; }
+.account b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account span { display: block; font-size: 14px; font-weight: 400; color: var(--dim); }
+.account .btn { flex: none; }
+.field { display: grid; gap: 6px; color: var(--dim); }
+.field input { height: 50px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--raise); color: var(--text); font-size: 17px; -webkit-user-select: text; user-select: text; }
+
 /* ---------- sheets ---------- */
 dialog { border: 0; padding: 0; width: 100%; max-width: 520px; margin: auto auto 0; max-height: 92dvh; background: var(--panel); color: var(--text); border-radius: 20px 20px 0 0; }
 dialog[open] { animation: rise .22s ease-out; }

@@ -52,6 +52,11 @@ test('crops keep their ratio and stay inside the photo', () => {
   }
 });
 test('films give safe values', () => { for (const f of FILMS) for (const k of PARAMS) assert.ok(Number.isFinite(mix(f.id, 1, { grain: 1, fade: 1 })[k])); });
+test('no secret key in the public config', () => {
+  const key = readFileSync('app/js/config.js', 'utf8').match(/SUPABASE_KEY = '(.*)'/)[1];
+  assert.doesNotMatch(key, /^sb_secret_/);
+  if (key.startsWith('ey')) assert.notEqual(JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role, 'service_role');
+});
 test('offline list matches the files', () => {
   const sw = readFileSync('app/sw.js', 'utf8');
   for (const d of ['js', 'css', 'icons', 'fonts']) for (const f of readdirSync('app/' + d)) if (f !== 'OFL.txt') assert.ok(sw.includes(`${d}/${f}'`), `${d}/${f} is missing from sw.js`);

@@ -5,7 +5,7 @@ import { coverCrop } from './geometry.js';
 import { Camera, cameraHelp, EV } from './camera.js';
 import { Editor, freshEdit, decode, ADJUST } from './editor.js';
 import { gestures } from './gestures.js';
-import * as store from './store.js';
+import * as album from './album.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const remember = (k, v) => { try { localStorage.setItem('cam-guide-' + k, v); } catch { /* private mode */ } };
@@ -224,6 +224,7 @@ async function addShot(blob, filmId, adjust = {}) {
 /* ---------- editor ---------- */
 const editor = new Editor({ onChange: () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 600); } });
 async function edit(shot) {
+  if (!shot.blob) { toast('Opening photo'); shot = { ...shot, blob: await album.original(shot) }; }
   current = shot; go('edit');
   try { await editor.open(shot); } catch (e) { current = null; history.back(); throw e; }
 }
@@ -231,7 +232,7 @@ async function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
   if (!current || !editor.img) return;
   const shot = current; shot.edit = structuredClone(editor.edit); shot.thumb = await editor.thumb();
-  if (!await store.put(shot) && !state.warned) { state.warned = true; toast('This browser will not keep photos. Save them before you close the page.'); }
+  if (!await album.put(shot) && !state.warned) { state.warned = true; toast('This browser will not keep photos. Save them before you close the page.'); }
   setLast(shot);
 }
 let lastUrl; function setLast(shot) { const i = $('#last'); if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = shot && URL.createObjectURL(shot.thumb); i.hidden = !shot; if (shot) i.src = lastUrl; else i.removeAttribute('src'); }
@@ -272,19 +273,53 @@ $('#share').onclick = async () => { try { await navigator.share({ files: [file] 
 $('#download').onclick = () => setTimeout(() => $('#export').close(), 300);
 
 /* ---------- roll ---------- */
-let urls = [];
+let urls = [], rollTurn = 0;
 async function drawRoll() {
-  const shots = await store.all(); urls.forEach(URL.revokeObjectURL); urls = [];
+  const turn = ++rollTurn, shots = await album.all(); if (turn !== rollTurn) return; urls.forEach(URL.revokeObjectURL); urls = [];
   $('#empty').hidden = shots.length > 0;
   $('#grid').replaceChildren(...shots.map(s => {
     const d = document.createElement('div'), url = URL.createObjectURL(s.thumb); urls.push(url); d.className = 'shot';
     const when = new Date(s.id).toLocaleString();
     d.innerHTML = `<button aria-label="Edit photo from ${when}"><img src="${url}" alt=""></button><button class="del" aria-label="Delete photo from ${when}"><svg><use href="#i-bin"/></svg></button>`;
-    d.children[0].onclick = () => edit(s).catch(() => toast('That photo could not be opened.'));
-    d.children[1].onclick = async () => { if (confirm('Delete this photo? You cannot undo this.')) { await store.remove(s.id); await drawRoll(); setLast((await store.all())[0]); } };
+    d.children[0].onclick = () => edit(s).catch(e => toast(e.kind === 'offline' ? 'Connect to the internet to open this photo.' : 'That photo could not be opened.'));
+    d.children[1].onclick = async () => { 
+      if (!confirm(s.owner ? 'Delete this photo from your account? It disappears for everyone who uses this login. You cannot undo this.' : 'Delete this photo? You cannot undo this.')) return;
+      try { await album.remove(s); } catch { toast('The photo was not deleted. Check your internet and try again.'); }
+      await drawRoll(); setLast((await album.all())[0]);
+    };
     return d;
   }));
 }
+
+/* ---------- account ---------- */
+async function drawAccount() {
+  const u = album.user(), n = u ? 0 : await album.waiting(), s = u && await album.status();
+  $('#account').hidden = !album.enabled;
+  $('#account-name').textContent = u ? u.email : 'Not signed in';
+  $('#account-status').textContent = u ? s : n ? `Sign in to upload ${n} waiting ${n === 1 ? 'photo' : 'photos'}.` : 'Sign in to keep photos in your account.';
+  $('#account-btn').textContent = u ? 'Sign out' : 'Sign in';
+  $('#roll-note').textContent = u ? 'To put a photo in your phone\u2019s own gallery, open it and tap Save.' : 'Photos here are stored only in this browser. Save the ones you want to keep to your phone.';
+}
+let redraw; album.onChange(() => { clearTimeout(redraw); redraw = setTimeout(async () => { drawAccount(); if (state.view === 'roll') drawRoll(); if (!current) setLast((await album.all())[0]); }, 120); });
+$('#account-btn').onclick = async () => {
+  if (!album.user()) { $('#login-error').textContent = ''; $('#login').showModal(); return; }
+  const n = await album.waiting();
+  if (!confirm(n ? `${n} ${n === 1 ? 'photo has' : 'photos have'} not been uploaded yet. Signing out deletes them for good. Sign out anyway?` : 'Sign out? Your photos stay in your account.')) return;
+  await album.signOut(); await drawAccount(); await drawRoll(); setLast((await album.all())[0]);
+};
+$('#login-form').onsubmit = async e => {
+  e.preventDefault(); const go = $('#login-go'), err = $('#login-error'); go.disabled = true; err.textContent = '';
+  try {
+    await album.signIn($('#email').value.trim(), $('#password').value);
+    $('#password').value = ''; $('#login').close();
+    const n = (await album.unowned()).length;
+    if (n && confirm(`Move the ${n} ${n === 1 ? 'photo' : 'photos'} on this phone into the account? Everyone who uses this login will see them.`)) await album.moveIn();
+    await drawAccount(); album.sync();
+  } catch (x) {
+    err.textContent = { offline: 'Could not reach the account. Check your internet. If it is fine, the Supabase project may be paused.', refused: 'That email and password do not match.', busy: 'Too many tries. Wait a minute, then try again.' }[x.kind] || 'The account did not respond. Try again in a minute.';
+  }
+  go.disabled = false;
+};
 
 /* ---------- moving between screens ---------- */
 function show(view) {
@@ -292,7 +327,7 @@ function show(view) {
   for (const v of ['camera', 'edit', 'roll']) $(`#view-${v}`).hidden = v !== view;
   $$('dialog[open]').forEach(d => d.close());
   if (from === 'edit' && view !== 'edit') leaveEditor().then(() => view === 'roll' && drawRoll());
-  else if (view === 'roll') drawRoll();
+  else if (view === 'roll') { drawRoll(); album.sync(); }
   if (view === 'camera') { layout(); if (state.on) cam.stream ? run() : openCamera(); }
 }
 async function leaveEditor() { if (saveTimer) await saveNow(); if (state.view !== 'edit') { current = null; editor.close(); } }
@@ -348,5 +383,5 @@ $('#addr').textContent = location.host + location.pathname; $('#anyway').onclick
 history.replaceState({ view: 'camera' }, '');
 setMode(['food', 'people', 'scenery'].includes(recall('mode')) ? recall('mode') : 'food');
 new ResizeObserver(layout).observe($('#finder-wrap'));
-store.all().then(s => setLast(s[0]));
+album.all().then(s => setLast(s[0])); drawAccount(); album.sync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});

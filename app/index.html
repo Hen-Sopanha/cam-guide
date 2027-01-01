@@ -123,9 +123,13 @@
     <h2>Your photos</h2>
     <button class="btn small" data-import>Add photo</button>
   </header>
+  <div class="account" id="account" hidden>
+    <p><b id="account-name"></b><span id="account-status" role="status"></span></p>
+    <button class="btn quiet small" id="account-btn"></button>
+  </div>
   <div class="sheet-grid" id="grid"></div>
   <p class="empty" id="empty" hidden>No photos yet. Take one with the camera, or add one from your phone.</p>
-  <p class="note">Photos here are stored only in this browser. Save the ones you want to keep to your phone.</p>
+  <p class="note" id="roll-note"></p>
 </section>
 
 <!-- Sheets -->
@@ -164,6 +168,18 @@
     <p class="note" id="save-note"></p>
     <button class="text-btn" data-close>Keep editing</button>
   </div>
+</dialog>
+
+<dialog id="login" aria-labelledby="login-h">
+  <form class="sheet" id="login-form">
+    <h2 id="login-h" tabindex="-1" autofocus>Sign in</h2>
+    <p class="note">Use the same login on both phones to share one photo library.</p>
+    <label class="field">Email<input id="email" type="email" name="email" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field">Password<input id="password" type="password" name="password" autocomplete="current-password" required></label>
+    <p class="status" id="login-error" role="alert"></p>
+    <button class="btn" id="login-go">Sign in</button>
+    <button class="text-btn" type="button" data-close>Not now</button>
+  </form>
 </dialog>
 
 <div class="toast" id="toast" role="status"></div>
