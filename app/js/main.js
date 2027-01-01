@@ -378,6 +378,8 @@ $('#ghost-file').onchange = async e => {
   try { await i.decode(); setGuide(guidesFor(state.mode).find(g => g.id === 'ghost')); } catch { i.removeAttribute('src'); toast('That file could not be opened. Choose a JPG or PNG photo.'); }
 };
 
+setInterval(() => { if (state.view === 'roll' && !document.hidden) album.check(); }, 10000);
+
 /* ---------- start ---------- */
 $('#addr').textContent = location.host + location.pathname; $('#anyway').onclick = () => { document.body.classList.add('anyway'); layout(); };
 history.replaceState({ view: 'camera' }, '');

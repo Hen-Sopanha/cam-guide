@@ -51,6 +51,14 @@ export async function rows() {
     out.push(...page); if (page.length < 500) return out;
   }
 }
+// A tiny "has anything changed?" check: how many photos there are, and when the newest change was made.
+// Returns null when the count cannot be read, so the caller fetches the full list instead.
+export const mark = (count, newest) => `${count}/${newest || 0}`;
+export async function peek() {
+  const r = await call('/rest/v1/shots?select=updated&order=updated.desc&limit=1', { headers: { Prefer: 'count=exact' } });
+  const count = r.headers.get('content-range')?.split('/')[1], [top] = await r.json();
+  return /^\d+$/.test(count || '') ? mark(count, top?.updated) : null;
+}
 export async function remove(id) {
   await call('/storage/v1/object/photos', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [file(id), file(id, 'thumb')] }) });
   await call(`/rest/v1/shots?id=eq.${id}`, { method: 'DELETE' });

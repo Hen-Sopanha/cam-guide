@@ -1,6 +1,6 @@
 // Keeps the app working offline. Always asks the server first, and skips the browser's own saved copies:
 // GitHub Pages lets browsers reuse files for 10 minutes, which could mix a new page with old code.
-const CACHE = 'cam-guide-v5';
+const CACHE = 'cam-guide-v6';
 const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/main.js', 'js/album.js', 'js/cloud.js', 'js/config.js', 'js/camera.js', 'js/editor.js', 'js/geometry.js', 'js/gestures.js', 'js/guides.js', 'js/level.js', 'js/looks.js', 'js/store.js',
   'fonts/saira-400.woff2', 'fonts/saira-500.woff2', 'fonts/saira-600.woff2', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];

@@ -4,7 +4,7 @@
 import * as local from './store.js';
 import * as cloud from './cloud.js';
 
-let changed = () => {}, running = null, again = false, timer, problem = null;
+let seen = null, checks = 0, changed = () => {}, running = null, again = false, timer, problem = null;
 export const onChange = fn => { changed = fn; };
 export const { enabled, user } = cloud;
 const mine = s => s.owner === cloud.user()?.id;
@@ -86,8 +86,15 @@ async function work() {
     await local.update(r.id, now => now?.dirty ? undefined : { ...r, owner: me, thumb, uploaded: true, dirty: false });
     changed();
   }
+  seen = cloud.mark(list.length, Math.max(0, ...list.map(r => r.updated)));
   const there = new Set(list.map(r => r.id));
   for (const s of before) if (s.uploaded && !there.has(s.id) && still()) await local.remove(s.id);
+}
+// Called every 10 seconds while the library is open. Fetches the full list only when something changed,
+// and once a minute anyway, in case a phone with a wrong clock made the change.
+export async function check() {
+  if (!cloud.user() || running) return;
+  try { if (++checks % 6 === 0 || await waiting() || await cloud.peek() !== seen || !seen) await sync(); } catch { /* no internet: try again next time */ }
 }
 addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });

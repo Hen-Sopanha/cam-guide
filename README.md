@@ -67,6 +67,7 @@ Run the tests with `npm test` (Node 22 or newer).
 - Shoot with the phone upright. Wide guides are cropped for you.
 - Without the login, browsers can clear stored photos, so save the ones you want to keep.
 - With the login, photos wait on the phone when there is no internet and upload later. The camera works offline; opening an older photo does not.
+- While the photo library is open, it checks for new photos every 10 seconds.
 - Supabase pauses free projects after a week without use. Restore it from the Supabase dashboard.
 
 Font: Saira Semi Condensed, SIL Open Font License (`app/fonts/OFL.txt`).
