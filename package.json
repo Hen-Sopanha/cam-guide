@@ -1,0 +1,1 @@
+{ "name": "cam-guide", "version": "1.0.0", "private": true, "type": "module", "scripts": { "start": "npx --yes serve app", "test": "node --test" } }

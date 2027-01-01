@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { GUIDES, SIZES, guideSVG, guidesFor } from '../app/js/guides.js';
+import { attitude, advise } from '../app/js/level.js';
+import { coverCrop, editCrop } from '../app/js/geometry.js';
+import { FILMS, mix, PARAMS } from '../app/js/looks.js';
+
+const near = (a, b, e = .01) => assert.ok(Math.abs(a - b) < e, `${a} is not near ${b}`);
+const guide = id => GUIDES.find(g => g.id === id);
+
+test('every guide is complete and draws', () => {
+  assert.equal(new Set(GUIDES.map(g => g.id)).size, GUIDES.length);
+  for (const g of GUIDES) { assert.ok(SIZES[g.ratio] && g.tips.length === 3 && g.key, g.id); assert.doesNotMatch(guideSVG(g), /undefined|NaN/, g.id); }
+  for (const m of ['food', 'people', 'scenery']) assert.ok(guidesFor(m).length >= 6);
+});
+test('phone angles', () => {
+  near(attitude(90, 0).down, 0); near(attitude(0, 0).down, 90); near(attitude(48, 0).down, 42); near(attitude(100, 0).down, -10);
+  assert.ok(attitude(80, 30).roll > 0, 'right side down is clockwise');
+});
+test('instructions', () => {
+  const light = { mean: 120, middle: 120, edge: 120 }, say = (b, g, id, mode = 'food') => advise({ att: attitude(b, g), guide: guide(id), light, mode });
+  assert.equal(say(1, 1, 'above').ok, true);
+  assert.match(say(30, 0, 'above').text, /flat, 30°/);
+  assert.match(say(78, 0, 'seat').text, /down 30°/);
+  assert.match(say(28, 0, 'seat').text, /up 20°/);
+  assert.match(say(80, 89, 'half', 'people').text, /Turn the phone left 10/);
+  assert.match(advise({ att: null, guide: guide('half'), light: { mean: 120, middle: 50, edge: 160 }, mode: 'people' }).text, /behind them/);
+  assert.equal(advise({ att: null, guide: guide('half'), light, mode: 'people' }).ok, false);
+});
+test('crops keep their ratio and stay inside the photo', () => {
+  const [, , w, h] = coverCrop(1080, 1920, 3 / 4, 2); near(w * 1080 / (h * 1920), 3 / 4);
+  for (const angle of [-20, 0, 7, 20]) for (const turns of [0, 1]) for (const ratio of [0, 1, 16 / 9]) {
+    const b = editCrop(3000, 4000, { angle, turns, ratio, zoom: 1.3, x: 1, y: -1 }); near(b.w / b.h, ratio || b.W / b.H);
+    const a = angle * Math.PI / 180;
+    for (const [sx, sy] of [[1, 1], [1, -1]]) {
+      const x = sx * b.w / 2 * Math.cos(a) - sy * b.h / 2 * Math.sin(a), y = sx * b.w / 2 * Math.sin(a) + sy * b.h / 2 * Math.cos(a);
+      assert.ok(Math.abs(b.x) + Math.abs(x) <= b.W / 2 + .01 && Math.abs(b.y) + Math.abs(y) <= b.H / 2 + .01);
+    }
+  }
+});
+test('films give safe values', () => { for (const f of FILMS) for (const k of PARAMS) assert.ok(Number.isFinite(mix(f.id, 1, { grain: 1, fade: 1 })[k])); });
+test('offline list matches the files', () => {
+  const sw = readFileSync('app/sw.js', 'utf8');
+  for (const d of ['js', 'css', 'icons', 'fonts']) for (const f of readdirSync('app/' + d)) if (f !== 'OFL.txt') assert.ok(sw.includes(`${d}/${f}'`), `${d}/${f} is missing from sw.js`);
+});

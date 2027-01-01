@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cam Guide</title>
+<meta name="description" content="A camera that shows you where things should go. Guides for food, people and scenery, film looks, editing and export.">
+<meta name="theme-color" content="#8f2f27">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cam Guide">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/saira-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mode="food">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 14-4l2 2M20 3v5h-5M20 14a8 8 0 0 1-14 4l-2-2M4 21v-5h5"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5"/><path d="M12 14V9.5M9.5 2.5h5M12 2.5v4"/></symbol>
+    <symbol id="i-torch" viewBox="0 0 24 24"><path d="M13.5 2.5 5.5 13.5h5.5l-1 8 8.5-11.5h-6z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5"/></symbol>
+    <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5l1 14h9l1-14M10.5 10.5v6M13.5 10.5v6"/></symbol>
+    <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.5-5.4L19 9M19 4v5h-5"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18M9 7 3.5 17H9zM15 7l5.5 10H15z"/></symbol>
+  </defs>
+</svg>
+
+<!-- Camera -->
+<main class="view camera" id="view-camera">
+  <header class="plate">
+    <div class="dial" role="radiogroup" aria-label="What are you shooting?">
+      <button role="radio" data-set-mode="food">Food</button>
+      <button role="radio" data-set-mode="people">People</button>
+      <button role="radio" data-set-mode="scenery">Scenery</button>
+    </div>
+    <div class="switches">
+      <button class="knob" id="torch" aria-label="Light" aria-pressed="false" hidden><svg><use href="#i-torch"/></svg></button>
+      <button class="knob" id="timer" aria-label="Self-timer off"><svg><use href="#i-timer"/></svg><b id="timer-n"></b></button>
+      <button class="knob" id="swap" aria-label="Switch to front camera"><svg><use href="#i-swap"/></svg></button>
+    </div>
+  </header>
+
+  <div class="finder-wrap" id="finder-wrap">
+    <div class="finder" id="finder">
+      <canvas id="live" aria-label="Camera view"></canvas>
+      <img id="ghost" alt="" hidden>
+      <div class="guide" id="guide"></div>
+      <div class="level" id="level" hidden><i></i></div>
+      <div class="bubble" id="bubble" hidden><i></i></div>
+      <div class="shutter-blades" id="blades"></div>
+      <div class="count" id="count" aria-live="assertive"></div>
+      <button class="zoom" id="zoom" aria-label="Zoom" hidden>1x</button>
+      <div class="start" id="start">
+        <div class="start-art" id="start-art"></div>
+        <h1>See where everything goes before you shoot</h1>
+        <p id="start-text">Pick a subject, match the outline, then edit and save.</p>
+        <button class="btn" id="open-camera">Open camera</button>
+        <button class="btn quiet" data-import>Edit a saved photo</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="lcd" id="lcd" aria-label="Show how to take this shot">
+    <span class="lcd-main" id="lcd-main" aria-live="polite"></span>
+    <span class="lcd-sub" id="lcd-sub"></span>
+    <span class="lcd-more">How to</span>
+  </button>
+
+  <div class="tray">
+    <div class="strip" id="strip"></div>
+  </div>
+
+  <div class="controls">
+    <button class="roll-btn" id="open-roll" aria-label="Your photos"><img id="last" alt="" hidden></button>
+    <button class="shutter" id="shutter" aria-label="Take photo" disabled><i></i></button>
+    <button class="film-btn" id="film-now" aria-label="Choose film"></button>
+  </div>
+</main>
+
+<!-- Editor -->
+<section class="view editor" id="view-edit" hidden>
+  <header class="bar">
+    <button class="icon" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <button class="text-btn" id="reset">Reset</button>
+    <button class="btn small" id="save">Save or share</button>
+  </header>
+  <div class="table" id="table">
+    <canvas id="photo" aria-label="Your photo. Hold to see the original"></canvas>
+    <div class="thirds" id="thirds" hidden></div>
+  </div>
+  <div class="bench">
+    <div class="panel" id="panel"></div>
+    <div class="tabs wide" role="tablist">
+      <button role="tab" data-edit="film" aria-selected="true">Film</button>
+      <button role="tab" data-edit="adjust" aria-selected="false">Adjust</button>
+      <button role="tab" data-edit="crop" aria-selected="false">Crop</button>
+      <button role="tab" data-edit="border" aria-selected="false">Border</button>
+    </div>
+  </div>
+</section>
+
+<!-- Roll -->
+<section class="view roll" id="view-roll" hidden>
+  <header class="bar">
+    <button class="icon" data-back aria-label="Back to camera"><svg><use href="#i-back"/></svg></button>
+    <h2>Your photos</h2>
+    <button class="btn small" data-import>Add photo</button>
+  </header>
+  <div class="sheet-grid" id="grid"></div>
+  <p class="empty" id="empty" hidden>No photos yet. Take one with the camera, or add one from your phone.</p>
+  <p class="note">Photos here are stored only in this browser. Save the ones you want to keep to your phone.</p>
+</section>
+
+<!-- Sheets -->
+<dialog id="how" aria-labelledby="how-name">
+  <div class="sheet">
+    <div class="how-art" id="how-art"></div>
+    <h2 id="how-name"></h2>
+    <ol id="how-tips"></ol>
+    <div class="row">
+      <button class="btn quiet" id="guide-flip">Flip guide</button>
+      <button class="btn" data-close>Got it</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="export" aria-labelledby="export-h">
+  <div class="sheet">
+    <h2 id="export-h">Save your photo</h2>
+    <fieldset><legend>Size</legend>
+      <label><input type="radio" name="size" value="full" checked><span id="full-size">Full size</span></label>
+      <label><input type="radio" name="size" value="1080"><span>Social, 1080 px</span></label>
+    </fieldset>
+    <fieldset><legend>File type</legend>
+      <label><input type="radio" name="type" value="jpeg" checked><span>JPG</span></label>
+      <label><input type="radio" name="type" value="png"><span>PNG</span></label>
+    </fieldset>
+    <p class="status" id="export-status" role="status"></p>
+    <div class="row">
+      <a class="btn quiet" id="download">Download</a>
+      <button class="btn" id="share">Share</button>
+    </div>
+    <p class="note" id="ios-note" hidden>To put it in Photos on iPhone, tap Share, then Save Image.</p>
+    <button class="text-btn" data-close>Keep editing</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="upright" aria-hidden="true"><p>Turn your phone upright. Wide shots are framed for you in the viewfinder.</p></div>
+<div class="desktop" id="desktop">
+  <h1>Cam Guide is made for phones</h1>
+  <p>Open this address on your phone:</p>
+  <p class="addr" id="addr"></p>
+  <button class="btn" id="anyway">Open it here anyway</button>
+</div>
+
+<video id="video" playsinline muted autoplay></video>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="ghost-file" accept="image/*" hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
