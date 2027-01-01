@@ -45,6 +45,7 @@ Run the tests with `npm test` (Node 22 or newer).
 ## Good to know
 
 - Everything you adjust before the shot is saved as an edit, so you can still change it afterwards. The exception is brightness on phones that let the browser set the real camera exposure (mostly Chrome on Android).
+- A website cannot put photos in the gallery by itself. On iPhone, **Save to Photos** opens the share sheet, where you tap **Save Image**. On Android the photo goes to the Download folder.
 - The guidance uses outlines, phone angle and brightness. It does not recognise what is in the photo.
 - Photos are captured from the live video, so they have fewer pixels than your phone's own camera app.
 - Shoot with the phone upright. Wide guides are cropped for you.

@@ -99,7 +99,7 @@
   <header class="bar">
     <button class="icon" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <button class="text-btn" id="reset">Reset</button>
-    <button class="btn small" id="save">Save or share</button>
+    <button class="btn small" id="save">Save</button>
   </header>
   <div class="table" id="table">
     <canvas id="photo" aria-label="Your photo. Hold to see the original"></canvas>
@@ -147,6 +147,7 @@
 <dialog id="export" aria-labelledby="export-h">
   <div class="sheet">
     <h2 id="export-h">Save your photo</h2>
+    <img class="export-photo" id="export-photo" alt="Your finished photo" hidden>
     <fieldset><legend>Size</legend>
       <label><input type="radio" name="size" value="full" checked><span id="full-size">Full size</span></label>
       <label><input type="radio" name="size" value="1080"><span>Social, 1080 px</span></label>
@@ -156,11 +157,11 @@
       <label><input type="radio" name="type" value="png"><span>PNG</span></label>
     </fieldset>
     <p class="status" id="export-status" role="status"></p>
-    <div class="row">
-      <a class="btn quiet" id="download">Download</a>
+    <div class="save-row">
       <button class="btn" id="share">Share</button>
+      <a class="btn quiet" id="download">Download</a>
     </div>
-    <p class="note" id="ios-note" hidden>To put it in Photos on iPhone, tap Share, then Save Image.</p>
+    <p class="note" id="save-note"></p>
     <button class="text-btn" data-close>Keep editing</button>
   </div>
 </dialog>

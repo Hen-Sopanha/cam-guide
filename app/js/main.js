@@ -237,6 +237,8 @@ async function saveNow() {
 let lastUrl; function setLast(shot) { const i = $('#last'); if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = shot && URL.createObjectURL(shot.thumb); i.hidden = !shot; if (shot) i.src = lastUrl; else i.removeAttribute('src'); }
 
 /* ---------- export ---------- */
+// iPads say they are Macs, but Macs have no touch screen.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let file, fileUrl, job = 0;
 async function prepare() {
   const mine = ++job, size = $('[name=size]:checked').value, type = $('[name=type]:checked').value, dl = $('#download'), sh = $('#share');
@@ -249,14 +251,21 @@ async function prepare() {
     file = new File([blob], `cam-guide-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${type === 'jpeg' ? 'jpg' : 'png'}`, { type: blob.type });
     if (fileUrl) URL.revokeObjectURL(fileUrl); fileUrl = URL.createObjectURL(file);
     dl.href = fileUrl; dl.download = file.name; dl.removeAttribute('aria-disabled');
-    const can = !!navigator.canShare?.({ files: [file] }); sh.hidden = !can; sh.disabled = false;
-    $('#ios-note').hidden = !can || !/iPhone|iPad/.test(navigator.userAgent);
+    const can = !!navigator.canShare?.({ files: [file] }), photo = $('#export-photo');
+    photo.src = fileUrl; photo.hidden = false;
+    sh.hidden = !can; sh.disabled = false;
+    // iPhone: only the share sheet (or holding the photo) can reach Photos; a download goes to the Files app.
+    // Other phones: a download lands in the Download folder, which the gallery can show.
+    sh.textContent = IOS ? 'Save to Photos' : 'Share'; dl.textContent = IOS ? 'Save to Files' : 'Save to phone';
+    const main = IOS ? sh : dl; for (const b of [sh, dl]) b.classList.toggle('quiet', b !== main); sh.style.order = main === sh ? 0 : 1;
+    $('#save-note').textContent = !IOS ? 'Look for it in your gallery, in the Download album.'
+      : can ? 'Next, tap Save Image. You can also touch and hold the photo above.' : 'Touch and hold the photo above, then tap Save to Photos.';
     $('#export-status').textContent = `${dims[0]} x ${dims[1]} px, ${(blob.size / 1e6).toFixed(1)} MB`;
   } catch (e) { console.warn(e); if (mine === job) $('#export-status').textContent = 'This size is too big for your phone. Choose 1080 px.'; }
 }
 $('#save').onclick = () => { $('#export').showModal(); prepare(); };
 $$('#export input').forEach(i => i.onchange = prepare);
-$('#share').onclick = async () => { try { await navigator.share({ files: [file] }); $('#export').close(); } catch (e) { if (e.name !== 'AbortError') $('#export-status').textContent = 'Sharing did not work. Use Download instead.'; } };
+$('#share').onclick = async () => { try { await navigator.share({ files: [file] }); $('#export').close(); } catch (e) { if (e.name !== 'AbortError') $('#export-status').textContent = 'That did not work. Touch and hold the photo above to save it.'; } };
 $('#download').onclick = () => setTimeout(() => $('#export').close(), 300);
 
 /* ---------- roll ---------- */

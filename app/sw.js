@@ -1,5 +1,5 @@
 // Keeps the app working offline. Always tries the network first, so a new deploy shows up straight away.
-const CACHE = 'cam-guide-v2';
+const CACHE = 'cam-guide-v3';
 const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/main.js', 'js/camera.js', 'js/editor.js', 'js/geometry.js', 'js/gestures.js', 'js/guides.js', 'js/level.js', 'js/looks.js', 'js/store.js',
   'fonts/saira-400.woff2', 'fonts/saira-500.woff2', 'fonts/saira-600.woff2', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];

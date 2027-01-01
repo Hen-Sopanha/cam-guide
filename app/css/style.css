@@ -181,6 +181,11 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 .sheet li::marker { color: var(--dim); }
 .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .row .btn { padding: 0 10px; }
+.export-photo { display: block; max-width: 100%; max-height: 25dvh; margin: 0 auto; border-radius: 6px; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+#export .sheet { gap: 10px; }
+#export fieldset { display: grid; grid-template-columns: 84px 1fr 1fr; align-items: center; }
+#export legend { float: left; margin: 0; }
+.save-row { display: grid; gap: 10px; }
 fieldset { border: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
 legend { margin-bottom: 6px; color: var(--dim); }
 fieldset label { position: relative; flex: 1; }
