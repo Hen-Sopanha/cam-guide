@@ -5,7 +5,7 @@ import { gestures } from './gestures.js';
 const $ = s => document.querySelector(s);
 export const freshEdit = (film = 'plain') => ({ film, strength: 1, adjust: {}, ratio: 0, turns: 0, flip: false, angle: 0, zoom: 1, x: 0, y: 0, border: 'none', caption: '', stamp: false });
 
-const ADJUST = [['light', 'Brightness', -1], ['contrast', 'Contrast', -1], ['warmth', 'Warmth', -1], ['color', 'Colour', -1], ['fade', 'Fade', -1], ['grain', 'Grain', -1], ['corners', 'Dark edges', -1], ['leak', 'Light leak', -1]];
+export const ADJUST = [['light', 'Brightness', -1], ['contrast', 'Contrast', -1], ['warmth', 'Warmth', -1], ['color', 'Colour', -1], ['fade', 'Fade', -1], ['grain', 'Grain', -1], ['corners', 'Dark edges', -1], ['leak', 'Light leak', -1]];
 const RATIOS = [['Original', 0], ['1:1', 1], ['4:5', 4 / 5], ['3:4', 3 / 4], ['9:16', 9 / 16], ['4:3', 4 / 3], ['16:9', 16 / 9]];
 const BORDERS = [['none', 'None'], ['white', 'White'], ['black', 'Black'], ['print', 'Instant print']];
 

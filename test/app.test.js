@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { GUIDES, SIZES, guideSVG, guidesFor } from '../app/js/guides.js';
-import { attitude, advise } from '../app/js/level.js';
+import { attitude, advise, aimPoint, brighten, meterLight } from '../app/js/level.js';
 import { coverCrop, editCrop } from '../app/js/geometry.js';
 import { FILMS, mix, PARAMS } from '../app/js/looks.js';
 
@@ -27,6 +27,18 @@ test('instructions', () => {
   assert.match(say(80, 89, 'half', 'people').text, /Turn the phone left 10/);
   assert.match(advise({ att: null, guide: guide('half'), light: { mean: 120, middle: 50, edge: 160 }, mode: 'people' }).text, /behind them/);
   assert.equal(advise({ att: null, guide: guide('half'), light, mode: 'people' }).ok, false);
+});
+test('aim cross meets the centre only when lined up', () => {
+  const at = (b, g, id) => aimPoint(attitude(b, g), guide(id));
+  near(at(0, 0, 'above').y, 0); near(at(48, 0, 'seat').y, 0); near(at(90, 0, 'half').y, 0);
+  assert.ok(at(80, 0, 'seat').y > 0, 'point further down: cross is below');
+  assert.ok(at(30, 0, 'seat').y < 0, 'point further up: cross is above');
+  assert.ok(at(10, 0, 'above').y > 0 && at(20, 0, 'seat').y < 0);
+});
+test('tap to set light', () => {
+  assert.ok(meterLight(30) > .3 && meterLight(230) < -.3 && meterLight(40) > meterLight(80)); near(meterLight(120), 0); assert.equal(meterLight(0), .6);
+  near(meterLight(120, { now: .4, ev: 2.5 }), .4);
+  near(brighten({ mean: 50 }, 1).mean, 50 * 2 ** 1.3); assert.equal(brighten(null, 1), null);
 });
 test('crops keep their ratio and stay inside the photo', () => {
   const [, , w, h] = coverCrop(1080, 1920, 3 / 4, 2); near(w * 1080 / (h * 1920), 3 / 4);

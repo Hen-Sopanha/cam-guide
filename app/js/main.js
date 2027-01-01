@@ -1,9 +1,9 @@
 import { guidesFor, guideSVG, SIZES } from './guides.js';
-import { attitude, advise } from './level.js';
+import { attitude, advise, aimPoint, brighten, meterLight } from './level.js';
 import { FILMS, film, mix, Renderer } from './looks.js';
 import { coverCrop } from './geometry.js';
-import { Camera, cameraHelp } from './camera.js';
-import { Editor, freshEdit, decode } from './editor.js';
+import { Camera, cameraHelp, EV } from './camera.js';
+import { Editor, freshEdit, decode, ADJUST } from './editor.js';
 import { gestures } from './gestures.js';
 import * as store from './store.js';
 
@@ -12,7 +12,7 @@ const remember = (k, v) => { try { localStorage.setItem('cam-guide-' + k, v); } 
 const recall = k => { try { return localStorage.getItem('cam-guide-' + k); } catch { return null; } };
 
 const cam = new Camera($('#video'));
-const state = { mode: 'food', guide: null, film: film(recall('film')).id, tray: 'guides', timer: 0, att: null, light: null, view: 'camera', on: false, art: { x: 0, y: 0, s: 1, flip: false }, busy: false };
+const state = { mode: 'food', guide: null, film: film(recall('film')).id, dock: null, param: 'light', pre: {}, timer: 0, att: null, light: null, view: 'camera', on: false, art: { x: 0, y: 0, s: 1, flip: false }, busy: false };
 let live, current = null, saveTimer, toastTimer;
 
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 3200); };
@@ -21,37 +21,92 @@ const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.ad
 function setMode(mode) {
   state.mode = mode; document.body.dataset.mode = mode; remember('mode', mode);
   $$('[data-set-mode]').forEach(b => { const on = b.dataset.setMode === mode; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-  $('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--skin').trim();
-  setGuide(guidesFor(mode)[0]); $('#strip').scrollLeft = 0;
+  setGuide(guidesFor(mode)[0]); $('#drawer-body .strip')?.scrollTo(0, 0);
 }
 function setGuide(g) {
   state.guide = g; state.art = { x: 0, y: 0, s: 1, flip: false };
-  $('#guide').innerHTML = g.id === 'ghost' ? '' : guideSVG(g);
+  $('#guide').innerHTML = ['ghost', 'none'].includes(g.id) ? '' : guideSVG(g);
   $('#start-art').innerHTML = guideSVG(g);
   $('#ghost').hidden = g.id !== 'ghost' || !$('#ghost').src;
-  placeGuide(); layout(); drawStrip(); updateAdvice();
+  placeGuide(); layout(); drawDock(); updateAdvice();
 }
 function placeGuide() {
   const { x, y, s, flip } = state.art, t = `translate(${x}px,${y}px) scale(${flip ? -s : s},${s})`;
   $('#guide').style.transform = t; $('#ghost').style.transform = t; $('#guide').classList.toggle('mirrored', flip);
 }
-function setFilm(id) { state.film = id; remember('film', id); drawStrip(); toast(film(id).name); }
+function setFilm(id) { state.film = id; remember('film', id); drawDock(); }
 const can = f => `<span class="can" style="--c:${f.label}"></span>`;
 
-function drawStrip() {
-  const strip = $('#strip'), keep = strip.scrollLeft;
-  // The right-hand button swaps the strip between guides and film, and shows what you would switch to.
-  const other = $('#film-now'), films = state.tray === 'films';
-  other.innerHTML = films ? guideSVG(state.guide, { thumb: true }) : can(film(state.film));
-  other.setAttribute('aria-label', films ? 'Choose guide' : 'Choose film');
-  const items = state.tray === 'guides'
+/* ---------- the dock: tools, or one open drawer ---------- */
+function openDock(name) { state.dock = state.dock === name ? null : name; $('#drawer-body').replaceChildren(); drawDock(); }
+function drawDock() {
+  const d = state.dock, body = $('#drawer-body');
+  $('#tools').hidden = !!d; $('#drawer').hidden = !d;
+  $('#film-now').innerHTML = can(film(state.film));
+  $('#film-now').setAttribute('aria-expanded', d === 'film'); $('#p-guide').setAttribute('aria-expanded', d === 'guides');
+  drawPills();
+  if (!d) return;
+  if (d === 'adjust') return drawAdjust(body);
+  const keep = body.querySelector('.strip')?.scrollLeft;
+  const items = d === 'guides'
     ? guidesFor(state.mode).map(g => ({ name: g.name, on: g === state.guide, pic: guideSVG(g, { thumb: true }), pick: () => g.id === 'ghost' ? $('#ghost-file').click() : setGuide(g) }))
     : FILMS.map(f => ({ name: f.name, on: f.id === state.film, pic: can(f), pick: () => setFilm(f.id) }));
-  strip.replaceChildren(...items.map(i => {
+  const strip = document.createElement('div'); strip.className = 'strip';
+  strip.append(...items.map(i => {
     const b = document.createElement('button'); b.className = 'pick'; b.setAttribute('aria-pressed', i.on);
     b.innerHTML = `<span class="pic">${i.pic}</span>${i.name}`; b.onclick = i.pick; return b;
   }));
-  strip.scrollLeft = keep;
+  body.replaceChildren(strip);
+  if (keep == null) strip.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); else strip.scrollLeft = keep;
+}
+
+/* ---------- adjusting before the shot ---------- */
+const pct = v => { const n = Math.round(v * 100); return n ? (n > 0 ? '+' : '') + n : ''; };
+// The look used for the live view and the saved photo. When the phone sets the exposure itself, the picture must not be brightened twice.
+const preLook = () => cam.hasExposure ? { ...state.pre, light: 0 } : { ...state.pre };
+function setPre(key, v) {
+  state.pre[key] = Math.abs(v) < .035 ? 0 : v;
+  if (key === 'light' && cam.hasExposure) cam.exposure(state.pre.light);
+  drawPills();
+}
+function drawPills() {
+  for (const k of ['warmth', 'light']) {
+    const b = $('#p-' + k), v = state.pre[k] || 0;
+    b.querySelector('span').textContent = pct(v); b.classList.toggle('on', !!v);
+    b.setAttribute('aria-expanded', state.dock === 'adjust' && state.param === k);
+  }
+  $('#adjust').classList.toggle('changed', Object.values(state.pre).some(Boolean));
+  $$('#drawer-body [data-param]').forEach(b => { const v = state.pre[b.dataset.param] || 0; b.querySelector('span').textContent = pct(v); b.setAttribute('aria-pressed', b.dataset.param === state.param); });
+  const i = $('#pre-range'); if (i && +i.value !== (state.pre[state.param] || 0) && document.activeElement !== i) i.value = state.pre[state.param] || 0;
+}
+function drawAdjust(body) {
+  if (!body.querySelector('.params')) {
+    body.innerHTML = '<div class="params"></div><div class="ruler"><input type="range" id="pre-range" min="-1" max="1" step="0.01"></div>';
+    body.firstChild.append(...ADJUST.map(([k, name]) => {
+      const b = document.createElement('button'); b.dataset.param = k; b.innerHTML = `${name} <span></span>`;
+      b.onclick = () => { state.param === k && state.pre[k] ? setPre(k, 0) : state.param = k; $('#pre-range').blur(); drawDock(); }; return b;
+    }), Object.assign(document.createElement('button'), { textContent: 'Reset all', onclick: () => { state.pre = {}; setPre('light', 0); $('#pre-range').blur(); drawDock(); } }));
+    $('#pre-range').oninput = e => setPre(state.param, +e.target.value);
+  }
+  const [, name] = ADJUST.find(a => a[0] === state.param), i = $('#pre-range');
+  // Fade, grain, dark edges and light leak start at nothing, unless the film already adds some.
+  i.min = ['light', 'contrast', 'warmth', 'color'].includes(state.param) || film(state.film)[state.param] ? -1 : 0;
+  i.value = state.pre[state.param] || 0; i.setAttribute('aria-label', name); drawPills();
+  body.querySelector(`[data-param=${state.param}]`).scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function openParam(k) { if (state.dock === 'adjust' && state.param === k) return openDock('adjust'); state.param = k; if (state.dock === 'adjust') drawDock(); else openDock('adjust'); }
+
+// Tap a spot: set the brightness so that spot is neither dark nor washed out.
+function meterAt(px, py) {
+  const r = $('#finder').getBoundingClientRect(), v = cam.video, fx = (px - r.left) / r.width, fy = (py - r.top) / r.height;
+  if (!cam.ready || fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+  const [x, y, w, h] = coverCrop(v.videoWidth, v.videoHeight, ratio(), cam.zoom), u = cam.front ? 1 - fx : fx, s = .12;
+  const edge = p => Math.max(0, Math.min(1 - s, p - s / 2));
+  probe.drawImage(v, (x + edge(u) * w) * v.videoWidth, (y + edge(fy) * h) * v.videoHeight, s * w * v.videoWidth, s * h * v.videoHeight, 0, 0, 12, 12);
+  const d = probe.getImageData(0, 0, 12, 12).data; let l = 0;
+  for (let i = 0; i < 144; i++) l += d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114;
+  setPre('light', meterLight(l / 144, cam.hasExposure ? { now: state.pre.light || 0, ev: EV } : null));
+  const m = $('#meter'); m.style.left = px - r.left + 'px'; m.style.top = py - r.top + 'px'; m.classList.remove('on'); void m.offsetWidth; m.classList.add('on');
 }
 
 function layout() {
@@ -72,7 +127,7 @@ function loop(now) {
   lastTime = v.currentTime;
   const box = $('#finder'), dpr = Math.min(devicePixelRatio, 2), w = Math.min(1080, Math.round(box.clientWidth * dpr)), h = Math.round(w / ratio());
   const crop = coverCrop(v.videoWidth, v.videoHeight, ratio(), cam.zoom);
-  live.draw(v, w, h, mix(state.film), { crop, mirror: cam.front, seed: (now % 1000) / 1000 });
+  live.draw(v, w, h, mix(state.film, 1, preLook()), { crop, mirror: cam.front, seed: (now % 1000) / 1000 });
   if (now - lastLight > 500) { lastLight = now; readLight(v, crop); updateAdvice(); }
 }
 function run() { if (!state.looping) { state.looping = true; lastTime = -1; requestAnimationFrame(loop); } }
@@ -86,19 +141,17 @@ function readLight(v, [x, y, w, h]) {
   state.light = { mean: all / 768, middle: mid / nm, edge: edge / ne };
 }
 
-/* ---------- instructions on the small screen ---------- */
-let wasOk = false, lastSaid = '', lastSay = 0;
+/* ---------- instructions in the viewfinder ---------- */
+let wasOk = false, lastSaid = null, lastSay = 0;
 function updateAdvice() {
-  const g = state.guide, a = state.on ? advise({ att: state.att, guide: g, light: state.light, mode: state.mode, front: cam.front }) : { text: null, ok: false };
-  const main = a.text || g.name, now = performance.now();
+  if (!state.on) return;
+  const g = state.guide, front = cam.front, a = advise({ att: state.att, guide: g, light: brighten(state.light, preLook().light), mode: state.mode, front });
+  const say = a.text || g.key, now = performance.now();
   // Numbers change many times a second; refresh the text at most four times a second unless the state flips.
-  if (a.ok !== wasOk || now - lastSay > 250 || !a.text) { if (main !== lastSaid) { $('#lcd-main').textContent = main; lastSaid = main; } lastSay = now; }
-  if ($('#lcd-sub').textContent !== g.key) $('#lcd-sub').textContent = g.key;
-  if (a.ok !== wasOk) { wasOk = a.ok; $('#finder').classList.toggle('ok', a.ok); $('#shutter').classList.toggle('ok', a.ok); if (a.ok) navigator.vibrate?.(18); }
-  const t = state.att, flat = t && Math.abs(t.down) >= 65;
-  $('#level').hidden = !state.on || !t || flat; $('#bubble').hidden = !state.on || !flat;
-  if (t && !flat) $('#level i').style.transform = `rotate(${Math.max(-45, Math.min(45, cam.front ? t.roll : -t.roll))}deg)`;
-  if (flat) { const c = v => Math.max(-20, Math.min(20, v)) * 2; $('#bubble i').style.transform = `translate(${c(t.tx)}px,${c(-t.ty)}px)`; }
+  if (say !== lastSaid && (a.ok !== wasOk || now - lastSay > 250)) { $('#advice').textContent = say; $('#advice').hidden = !say; lastSaid = say; lastSay = now; }
+  if (a.ok !== wasOk) { wasOk = a.ok; for (const id of ['#finder', '#shutter']) $(id).classList.toggle('ok', a.ok); if (a.ok) navigator.vibrate?.(18); }
+  $('#aim').hidden = !state.att;
+  if (state.att) { const p = aimPoint(state.att, g, front); $('#aim-mark').style.transform = `translate(${p.x}px,${p.y}px) rotate(${p.turn}deg)`; }
 }
 function onTilt(e) {
   if (e.beta == null || e.gamma == null) return;
@@ -120,18 +173,20 @@ async function openCamera(front = cam.front) {
   try {
     live ||= new Renderer($('#live'));
     await cam.start(front);
-    state.on = true; $('#start').hidden = true; $('#zoom').hidden = false; $('#shutter').disabled = false;
-    $('#zoom').textContent = '1x'; $('#torch').hidden = !cam.hasTorch; $('#torch').setAttribute('aria-pressed', false);
+    state.on = true; $('#start').hidden = true; $('#finder-ui').hidden = false; $('#shutter').disabled = false;
+    $('#zoom').textContent = '1x'; $('#torch').setAttribute('aria-pressed', false); if (cam.hasExposure && state.pre.light) cam.exposure(state.pre.light);
     $('#swap').setAttribute('aria-label', cam.front ? 'Switch to back camera' : 'Switch to front camera');
     run(); updateAdvice();
   } catch (e) {
     console.warn(e);
-    state.on = false; $('#start').hidden = false; $('#zoom').hidden = true; $('#shutter').disabled = true;
+    state.on = false; $('#start').hidden = false; $('#finder-ui').hidden = true; $('#aim').hidden = true; $('#shutter').disabled = true;
     $('#start-text').textContent = e.message === 'webgl' ? 'This browser cannot draw the live view. Update it, or try Safari or Chrome.' : cameraHelp(e);
   }
   $('#open-camera').disabled = false;
 }
 $('#open-camera').onclick = () => { startSensors(); openCamera(); }; // both must start inside the tap on iPhone
+// Returning visitors who already allowed the camera go straight in. Angle help then starts with their first tap.
+navigator.permissions?.query({ name: 'camera' }).then(p => { if (p.state === 'granted' && !state.on) { openCamera(); addEventListener('click', startSensors, { once: true }); } }).catch(() => {});
 document.addEventListener('visibilitychange', () => {
   if (!state.on) return;
   if (document.hidden) cam.stop(); else if (state.view === 'camera') openCamera();
@@ -148,19 +203,20 @@ async function shoot() {
     $('#count').textContent = '';
     if (state.cancel || !cam.ready || state.view !== 'camera') return;
     const v = cam.video, [x, y, w, h] = coverCrop(v.videoWidth, v.videoHeight, ratio(), cam.zoom);
+    const adjust = preLook();
     const c = document.createElement('canvas'); c.width = Math.round(w * v.videoWidth); c.height = Math.round(h * v.videoHeight);
     const g = c.getContext('2d'); if (cam.front) { g.translate(c.width, 0); g.scale(-1, 1); }
     g.drawImage(v, x * v.videoWidth, y * v.videoHeight, w * v.videoWidth, h * v.videoHeight, 0, 0, c.width, c.height);
     const b = $('#blades'); b.classList.remove('snap'); void b.offsetWidth; b.classList.add('snap'); navigator.vibrate?.(30);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .95)); c.width = c.height = 1;
-    await addShot(blob, state.film);
+    await addShot(blob, state.film, adjust);
   } catch (e) { console.warn(e); toast('That photo did not save. Try again.'); }
   finally { state.busy = false; $('#count').textContent = ''; }
 }
 $('#shutter').onclick = shoot;
 
-async function addShot(blob, filmId) {
-  const shot = { id: Date.now(), blob, thumb: blob, edit: freshEdit(filmId), mode: state.mode };
+async function addShot(blob, filmId, adjust = {}) {
+  const shot = { id: Date.now(), blob, thumb: blob, edit: { ...freshEdit(filmId), adjust }, mode: state.mode };
   await edit(shot);
   await saveNow();
 }
@@ -220,7 +276,7 @@ async function drawRoll() {
 
 /* ---------- moving between screens ---------- */
 function show(view) {
-  const from = state.view; state.view = view;
+  const from = state.view; state.view = view; $('#toast').classList.remove('on');
   for (const v of ['camera', 'edit', 'roll']) $(`#view-${v}`).hidden = v !== view;
   $$('dialog[open]').forEach(d => d.close());
   if (from === 'edit' && view !== 'edit') leaveEditor().then(() => view === 'roll' && drawRoll());
@@ -237,24 +293,29 @@ $('#open-roll').onclick = () => go('roll');
 
 /* ---------- buttons on the body ---------- */
 $$('[data-set-mode]').forEach((b, i, l) => {
-  b.onclick = () => setMode(b.dataset.setMode);
+  b.onclick = () => { setMode(b.dataset.setMode); if (state.dock !== 'guides') openDock('guides'); };
   b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = l[(i + d + 3) % 3]; n.focus(); n.click(); } };
 });
-$('#film-now').onclick = () => { state.tray = state.tray === 'films' ? 'guides' : 'films'; drawStrip(); $('#strip [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); };
+$('#film-now').onclick = () => openDock('film');
+$('#p-guide').onclick = () => openDock('guides');
+$('#adjust').onclick = () => openDock('adjust');
+$('#p-light').onclick = () => openParam('light');
+$('#p-warmth').onclick = () => openParam('warmth');
+$('#drawer-close').onclick = () => openDock(state.dock);
 $('#swap').onclick = () => state.on ? openCamera(!cam.front) : toast('Open the camera first.');
 $('#timer').onclick = () => { state.timer = { 0: 3, 3: 10, 10: 0 }[state.timer]; $('#timer-n').textContent = state.timer || ''; $('#timer').setAttribute('aria-label', state.timer ? `Self-timer ${state.timer} seconds` : 'Self-timer off'); };
-$('#torch').onclick = async () => { const b = $('#torch'), on = b.getAttribute('aria-pressed') !== 'true'; try { await cam.torch(on); b.setAttribute('aria-pressed', on); } catch { toast('The light is not available on this camera.'); } };
+$('#torch').onclick = async () => { if (!cam.hasTorch) return toast(state.on ? 'This browser cannot turn on the light for this camera.' : 'Open the camera first.'); const b = $('#torch'), on = b.getAttribute('aria-pressed') !== 'true'; try { await cam.torch(on); b.setAttribute('aria-pressed', on); } catch { toast('The light is not available on this camera.'); } };
 $('#zoom').onclick = () => { cam.zoom = { 1: 1.5, 1.5: 2, 2: 1 }[cam.zoom]; $('#zoom').textContent = cam.zoom + 'x'; };
-$('#lcd').onclick = () => {
+$('#more').onclick = () => {
   const g = state.guide; $('#how-name').textContent = g.name; $('#how-art').innerHTML = guideSVG(g);
   $('#how-tips').replaceChildren(...g.tips.map(t => Object.assign(document.createElement('li'), { textContent: t }))); $('#how').showModal();
 };
 $('#guide-flip').onclick = () => { state.art.flip = !state.art.flip; placeGuide(); $('#how').close(); };
+$('#guide-reset').onclick = () => { Object.assign(state.art, { x: 0, y: 0, s: 1, flip: false }); placeGuide(); $('#how').close(); };
 
-let lastTap = 0;
 gestures($('#finder'), {
   onMove: m => { if (!state.on) return; const a = state.art; a.x += m.dx; a.y += m.dy; a.s = Math.max(.4, Math.min(3, a.s * m.scale)); placeGuide(); },
-  onEnd: ({ tap }) => { const now = Date.now(); if (tap && now - lastTap < 350) { Object.assign(state.art, { x: 0, y: 0, s: 1 }); placeGuide(); } lastTap = tap ? now : 0; },
+  onEnd: ({ tap, x, y }) => { if (tap && state.on) meterAt(x, y); },
 });
 
 /* ---------- adding photos from the phone ---------- */

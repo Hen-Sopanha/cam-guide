@@ -13,9 +13,9 @@ export function attitude(beta, gamma) {
 
 export function lightProblem(light, mode) {
   if (!light) return null;
-  if (light.mean < 38) return 'Too dark. Move closer to a window or lamp';
-  if (light.mean > 222) return 'Too bright. Move into softer light';
-  if (mode === 'people' && light.edge - light.middle > 55) return 'Light is behind them. Turn them to face it';
+  if (light.mean < 38) return 'Too dark. Tap your subject';
+  if (light.mean > 222) return 'Too bright. Lower the light';
+  if (mode === 'people' && light.edge - light.middle > 55) return 'Light is behind them. Turn them';
   return null;
 }
 
@@ -36,5 +36,23 @@ export function advise({ att, guide, light, mode, front = false }) {
     const n = Math.round(Math.abs(roll));
     return { text: n > 45 ? 'Hold the phone upright' : `Turn the phone ${roll > 0 ? 'left' : 'right'} ${n}°`, ok: false };
   }
-  return { text: guide.angle == null ? 'Phone is level' : 'Lined up. Take it', ok: true };
+  return { text: guide.angle == null ? 'Phone is level' : 'Lined up', ok: true };
+}
+
+// Where the small yellow cross sits, in pixels from the centre. Move the phone towards it until the two crosses meet.
+export function aimPoint(att, guide, front = false) {
+  const cap = v => Math.max(-60, Math.min(60, v * 1.8)), down = front ? -att.down : att.down;
+  if (Math.abs(att.down) >= 65 && !front) return { x: cap(-att.tx), y: cap(guide.angle != null && guide.angle < 80 ? guide.angle - down : att.ty), turn: 0 };
+  return { x: 0, y: guide.angle == null ? 0 : cap(guide.angle - down), turn: Math.max(-45, Math.min(45, front ? att.roll : -att.roll)) };
+}
+
+// What the light readings look like after the live brightness setting (same maths as the shader).
+export const brighten = (light, v = 0) => light && Object.fromEntries(Object.entries(light).map(([k, l]) => [k, Math.min(255, l * 2 ** (v * 1.3))]));
+// Brightness setting that brings a tapped spot (0-255) to a middle tone. Goes half way, and never past 60%,
+// so dark things stay dark and night still looks like night.
+// phone: { now, ev } when the camera sets its own exposure, because the reading then already includes the current setting.
+export function meterLight(luma, phone) {
+  const stops = Math.log2(120 / Math.max(6, luma)) * .5;
+  const v = phone ? phone.now + stops * 2.2 / phone.ev : stops / 1.3;
+  return Math.max(-.6, Math.min(.6, v));
 }

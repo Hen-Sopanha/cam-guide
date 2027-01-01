@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cam Guide</title>
 <meta name="description" content="A camera that shows you where things should go. Guides for food, people and scenery, film looks, editing and export.">
-<meta name="theme-color" content="#8f2f27">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cam Guide">
 <link rel="manifest" href="manifest.webmanifest">
@@ -25,52 +25,66 @@
     <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5l1 14h9l1-14M10.5 10.5v6M13.5 10.5v6"/></symbol>
     <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.5-5.4L19 9M19 4v5h-5"/></symbol>
     <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18M9 7 3.5 17H9zM15 7l5.5 10H15z"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M12.5 20H7a3.5 3.5 0 0 1-3.5-3.5v-9A3.5 3.5 0 0 1 7 4h9a3.5 3.5 0 0 1 3.5 3.5V13M4 16l4.5-4.5 3.5 3.5 3-3 2 2M18.5 16.5v6M15.5 19.5h6"/></symbol>
+    <symbol id="i-adjust" viewBox="0 0 24 24"><path d="M4 7h7M17 7h3M4 17h3M13 17h7"/><circle cx="14" cy="7" r="2.7"/><circle cx="10" cy="17" r="2.7"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></symbol>
+    <symbol id="i-warm" viewBox="0 0 24 24"><path d="M9.5 14.2V5.5a2.5 2.5 0 0 1 5 0v8.7a4.3 4.3 0 1 1-5 0zM12 9v8.5"/></symbol>
+    <symbol id="i-guide" viewBox="0 0 24 24"><path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16"/><circle cx="12" cy="12" r="3.6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3.2" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
   </defs>
 </svg>
 
 <!-- Camera -->
 <main class="view camera" id="view-camera">
-  <header class="plate">
-    <div class="dial" role="radiogroup" aria-label="What are you shooting?">
-      <button role="radio" data-set-mode="food">Food</button>
-      <button role="radio" data-set-mode="people">People</button>
-      <button role="radio" data-set-mode="scenery">Scenery</button>
-    </div>
-    <div class="switches">
-      <button class="knob" id="torch" aria-label="Light" aria-pressed="false" hidden><svg><use href="#i-torch"/></svg></button>
-      <button class="knob" id="timer" aria-label="Self-timer off"><svg><use href="#i-timer"/></svg><b id="timer-n"></b></button>
-      <button class="knob" id="swap" aria-label="Switch to front camera"><svg><use href="#i-swap"/></svg></button>
-    </div>
-  </header>
+  <div class="modes" role="radiogroup" aria-label="What are you shooting?">
+    <button role="radio" data-set-mode="food">Food</button>
+    <button role="radio" data-set-mode="people">People</button>
+    <button role="radio" data-set-mode="scenery">Scenery</button>
+  </div>
 
   <div class="finder-wrap" id="finder-wrap">
     <div class="finder" id="finder">
-      <canvas id="live" aria-label="Camera view"></canvas>
+      <canvas id="live" aria-label="Camera view. Tap a spot to set the light for it"></canvas>
       <img id="ghost" alt="" hidden>
       <div class="guide" id="guide"></div>
-      <div class="level" id="level" hidden><i></i></div>
-      <div class="bubble" id="bubble" hidden><i></i></div>
+      <div class="aim" id="aim" hidden><i></i><b id="aim-mark"></b></div>
+      <div class="meter" id="meter"></div>
       <div class="shutter-blades" id="blades"></div>
       <div class="count" id="count" aria-live="assertive"></div>
-      <button class="zoom" id="zoom" aria-label="Zoom" hidden>1x</button>
+      <div class="finder-ui" id="finder-ui" hidden>
+        <p class="advice" id="advice" aria-live="polite"></p>
+        <button class="more" id="more" aria-label="How to take this shot"><svg><use href="#i-more"/></svg></button>
+        <div class="pills">
+          <button class="pill" id="p-guide" aria-label="Guides"><svg><use href="#i-guide"/></svg></button>
+          <div class="pill-group">
+            <button class="pill" id="p-warmth" aria-label="Warmth"><svg><use href="#i-warm"/></svg><span></span></button>
+            <button class="pill" id="zoom" aria-label="Zoom">1x</button>
+            <button class="pill" id="p-light" aria-label="Brightness"><svg><use href="#i-sun"/></svg><span></span></button>
+          </div>
+        </div>
+      </div>
       <div class="start" id="start">
         <div class="start-art" id="start-art"></div>
         <h1>See where everything goes before you shoot</h1>
         <p id="start-text">Pick a subject, match the outline, then edit and save.</p>
         <button class="btn" id="open-camera">Open camera</button>
-        <button class="btn quiet" data-import>Edit a saved photo</button>
       </div>
     </div>
   </div>
 
-  <button class="lcd" id="lcd" aria-label="Show how to take this shot">
-    <span class="lcd-main" id="lcd-main" aria-live="polite"></span>
-    <span class="lcd-sub" id="lcd-sub"></span>
-    <span class="lcd-more">How to</span>
-  </button>
-
-  <div class="tray">
-    <div class="strip" id="strip"></div>
+  <div class="dock" id="dock">
+    <div class="tools" id="tools">
+      <button class="tool" data-import aria-label="Edit a photo from your phone"><svg><use href="#i-import"/></svg></button>
+      <button class="tool" id="adjust" aria-label="Adjust the picture before you shoot"><svg><use href="#i-adjust"/></svg></button>
+      <button class="tool" id="timer" aria-label="Self-timer off"><svg><use href="#i-timer"/></svg><b id="timer-n"></b></button>
+      <button class="tool" id="torch" aria-label="Light" aria-pressed="false"><svg><use href="#i-torch"/></svg></button>
+      <button class="tool" id="swap" aria-label="Switch to front camera"><svg><use href="#i-swap"/></svg></button>
+    </div>
+    <div class="drawer" id="drawer" hidden>
+      <div class="drawer-body" id="drawer-body"></div>
+      <button class="tool close" id="drawer-close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
   </div>
 
   <div class="controls">
@@ -122,6 +136,9 @@
     <ol id="how-tips"></ol>
     <div class="row">
       <button class="btn quiet" id="guide-flip">Flip guide</button>
+      <button class="btn quiet" id="guide-reset">Re-centre guide</button>
+    </div>
+    <div class="row">
       <button class="btn" data-close>Got it</button>
     </div>
   </div>

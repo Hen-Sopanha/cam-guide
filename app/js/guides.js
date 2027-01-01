@@ -52,7 +52,7 @@ export const GUIDES = [
       'Turn off the light right above you, or step aside so your shadow falls off the food.'],
     draw: () => circle(150, 210, 92) + circle(150, 210, 64) + circle(246, 76, 34) + circle(246, 76, 27) +
       line('M28 140v56M20 140v24q0 12 8 12t8-12v-24M28 196v92') + line('M276 196q-14 30-4 52h4zM276 248v40') +
-      line('M22 42l74-16 14 62-74 16z') + label(150, 214, 'Main plate') + label(246, 126, 'Drink') + label(66, 124, 'Napkin'),
+      line('M22 42l74-16 14 62-74 16z') + label(150, 256, 'Main plate') + label(246, 126, 'Drink') + label(66, 124, 'Napkin'),
   },
   {
     id: 'seat', mode: 'food', name: 'Seat view', ratio: '3:4', angle: 42, tol: 8,
@@ -146,7 +146,7 @@ export const GUIDES = [
     draw: () => dash('M0 150H300') + line('M10 400Q90 270 186 152M290 400Q240 270 200 152') + dash('M150 400Q160 270 193 156') + circle(193, 130, 20) + label(193, 98, 'Ends here'),
   },
   {
-    id: 'frame', mode: 'scenery', name: 'Natural frame', ratio: '3:4', angle: 0, tol: 7,
+    id: 'frame', mode: 'scenery', name: 'Framed', ratio: '3:4', angle: 0, tol: 7,
     key: 'Shoot through a doorway, a window or branches.',
     tips: ['Stand back from a door, arch or gap in the trees until you see its edges.',
       'Keep the dark edges outside the arch and your view inside it.',
@@ -154,7 +154,7 @@ export const GUIDES = [
     draw: () => line('M46 400V170Q46 46 150 46T254 170V400') + dash('M46 262H254') + line('M46 262l46-38 38 24 46-50 78 64') + label(150, 190, 'Your view') + label(150, 30, 'Door, arch or branches'),
   },
   {
-    id: 'scale', mode: 'scenery', name: 'Show the size', ratio: '4:3', angle: 0, tol: 7,
+    id: 'scale', mode: 'scenery', name: 'Tiny person', ratio: '4:3', angle: 0, tol: 7,
     key: 'A tiny person makes a big place look bigger.',
     tips: ['Send someone far into the scene, until they fit the small outline.',
       'Keep them on the left or right third, looking into the view.',
@@ -173,6 +173,8 @@ export const GUIDES = [
 
 const FREE = { ratio: '3:4', angle: null, free: true };
 export const EXTRA = {
+  none: { ...FREE, id: 'none', name: 'No guide', key: '', tips: ['Tap the part of the picture that matters most to set the light for it.', 'Keep the two small crosses together to hold the phone level.', 'Check the corners for clutter before you shoot.'],
+    draw: () => line('M110 160l80 80M190 160l-80 80') },
   grid: { ...FREE, id: 'grid', name: 'Grid only', key: 'Put your subject where two lines cross.',
     tips: ['Put your subject where two lines cross, not in the dead centre.', 'Keep the horizon along one of the lines.', 'Check the corners for clutter before you shoot.'],
     draw: () => line('M100 0V400M200 0V400M0 133H300M0 267H300') },
@@ -181,7 +183,7 @@ export const EXTRA = {
     draw: () => line('M60 90h180v220H60zM60 270l60-64 46 46 30-28 44 46') + circle(196, 144, 18) },
 };
 
-export const guidesFor = mode => [...GUIDES.filter(g => g.mode === mode), EXTRA.grid, EXTRA.ghost];
+export const guidesFor = mode => [...GUIDES.filter(g => g.mode === mode), EXTRA.grid, EXTRA.ghost, EXTRA.none];
 
 export function guideSVG(g, { thumb = false } = {}) {
   const [w, h] = SIZES[g.ratio];

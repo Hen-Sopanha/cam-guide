@@ -1,2 +1,2 @@
-{ "name": "Cam Guide", "short_name": "Cam Guide", "description": "A camera that shows you where things should go.", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait", "background_color": "#6b211b", "theme_color": "#8f2f27",
+{ "name": "Cam Guide", "short_name": "Cam Guide", "description": "A camera that shows you where things should go.", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait", "background_color": "#000000", "theme_color": "#000000",
   "icons": [ { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" } ] }
