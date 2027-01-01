@@ -244,8 +244,11 @@ async function prepare() {
   const mine = ++job, size = $('[name=size]:checked').value, type = $('[name=type]:checked').value, dl = $('#download'), sh = $('#share');
   file = null; dl.setAttribute('aria-disabled', true); dl.removeAttribute('href'); sh.disabled = true; $('#export-status').textContent = 'Preparing your photo';
   await wait(30);
+  let made;
+  try { made = await editor.export({ size, type }); }
+  catch (e) { console.warn(e); if (mine === job) $('#export-status').textContent = size === 'full' ? 'Your phone could not make the full size. Choose 1080 px.' : 'Your phone could not make this photo. Close other apps and try again.'; return; }
   try {
-    const { blob, dims } = await editor.export({ size, type });
+    const { blob, dims } = made;
     if (mine !== job) return;
     const d = new Date(current.id), p = n => String(n).padStart(2, '0');
     file = new File([blob], `cam-guide-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${type === 'jpeg' ? 'jpg' : 'png'}`, { type: blob.type });
@@ -261,7 +264,7 @@ async function prepare() {
     $('#save-note').textContent = !IOS ? 'Look for it in your gallery, in the Download album.'
       : can ? 'Next, tap Save Image. You can also touch and hold the photo above.' : 'Touch and hold the photo above, then tap Save to Photos.';
     $('#export-status').textContent = `${dims[0]} x ${dims[1]} px, ${(blob.size / 1e6).toFixed(1)} MB`;
-  } catch (e) { console.warn(e); if (mine === job) $('#export-status').textContent = 'This size is too big for your phone. Choose 1080 px.'; }
+  } catch (e) { console.warn(e); if (mine === job) $('#export-status').textContent = 'Saving did not start. Reload the page and open this photo from your library.'; }
 }
 $('#save').onclick = () => { $('#export').showModal(); prepare(); };
 $$('#export input').forEach(i => i.onchange = prepare);
@@ -346,4 +349,4 @@ history.replaceState({ view: 'camera' }, '');
 setMode(['food', 'people', 'scenery'].includes(recall('mode')) ? recall('mode') : 'food');
 new ResizeObserver(layout).observe($('#finder-wrap'));
 store.all().then(s => setLast(s[0]));
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
