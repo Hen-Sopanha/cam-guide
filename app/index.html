@@ -31,6 +31,9 @@
     <symbol id="i-warm" viewBox="0 0 24 24"><path d="M9.5 14.2V5.5a2.5 2.5 0 0 1 5 0v8.7a4.3 4.3 0 1 1-5 0zM12 9v8.5"/></symbol>
     <symbol id="i-guide" viewBox="0 0 24 24"><path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16"/><circle cx="12" cy="12" r="3.6"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3.2" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.8 12 15.3l4.5-4.5M4.5 16v1.5A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5V16"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path stroke-width="2.6" d="m6 12.5 4 4 8-9"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 4.5 16.5 12 9 19.5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
   </defs>
 </svg>
@@ -75,7 +78,7 @@
 
   <div class="dock" id="dock">
     <div class="tools" id="tools">
-      <button class="tool" data-import aria-label="Edit a photo from your phone"><svg><use href="#i-import"/></svg></button>
+      <button class="tool" data-import aria-label="Add photos from your phone"><svg><use href="#i-import"/></svg></button>
       <button class="tool" id="adjust" aria-label="Adjust the picture before you shoot"><svg><use href="#i-adjust"/></svg></button>
       <button class="tool" id="timer" aria-label="Self-timer off"><svg><use href="#i-timer"/></svg><b id="timer-n"></b></button>
       <button class="tool" id="torch" aria-label="Light" aria-pressed="false"><svg><use href="#i-torch"/></svg></button>
@@ -117,12 +120,14 @@
   </div>
 </section>
 
-<!-- Roll -->
+<!-- Library: the grid -->
 <section class="view roll" id="view-roll" hidden>
   <header class="bar">
     <button class="icon" data-back aria-label="Back to camera"><svg><use href="#i-back"/></svg></button>
-    <h2>Your photos</h2>
-    <button class="btn small" data-import>Add photo</button>
+    <h2 id="roll-title" aria-live="polite">Your photos</h2>
+    <button class="text-btn" id="pick-all" hidden>Select all</button>
+    <button class="text-btn" id="select" hidden>Select</button>
+    <button class="btn small" id="roll-add" data-import>Add</button>
   </header>
   <div class="account" id="account" hidden>
     <p><b id="account-name"></b><span id="account-status" role="status"></span></p>
@@ -131,6 +136,29 @@
   <div class="sheet-grid" id="grid"></div>
   <p class="empty" id="empty" hidden>No photos yet. Take one with the camera, or add one from your phone.</p>
   <p class="note" id="roll-note"></p>
+  <div class="actions" id="pick-bar" hidden>
+    <button id="pick-save"><svg><use href="#i-save"/></svg>Save</button>
+    <button id="pick-delete"><svg><use href="#i-bin"/></svg>Delete</button>
+  </div>
+</section>
+
+<!-- Library: one photo, swipe for the next -->
+<section class="view one" id="view-view" hidden>
+  <header class="bar">
+    <button class="icon" data-back aria-label="Back to your photos"><svg><use href="#i-back"/></svg></button>
+    <h2 id="view-title"></h2>
+    <span class="count-of" id="view-count"></span>
+  </header>
+  <div class="swipe-wrap">
+    <div class="swipe" id="swipe"></div>
+    <button class="arrow" id="prev" aria-label="Previous photo"><svg><use href="#i-back"/></svg></button>
+    <button class="arrow" id="next" aria-label="Next photo"><svg><use href="#i-next"/></svg></button>
+  </div>
+  <div class="actions">
+    <button id="view-save"><svg><use href="#i-save"/></svg>Save</button>
+    <button id="view-edit-btn"><svg><use href="#i-adjust"/></svg>Edit</button>
+    <button id="view-delete"><svg><use href="#i-bin"/></svg>Delete</button>
+  </div>
 </section>
 
 <!-- Sheets -->
@@ -164,10 +192,10 @@
     <p class="status" id="export-status" role="status"></p>
     <div class="save-row">
       <button class="btn" id="share">Share</button>
-      <a class="btn quiet" id="download">Download</a>
+      <button class="btn quiet" id="download">Download</button>
     </div>
     <p class="note" id="save-note"></p>
-    <button class="text-btn" data-close>Keep editing</button>
+    <button class="text-btn" data-close>Close</button>
   </div>
 </dialog>
 
@@ -193,7 +221,7 @@
 </div>
 
 <video id="video" playsinline muted autoplay></video>
-<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file" accept="image/*" multiple hidden>
 <input type="file" id="ghost-file" accept="image/*" hidden>
 <script type="module" src="js/main.js"></script>
 </body>

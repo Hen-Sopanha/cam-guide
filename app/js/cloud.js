@@ -59,7 +59,7 @@ export async function peek() {
   const count = r.headers.get('content-range')?.split('/')[1], [top] = await r.json();
   return /^\d+$/.test(count || '') ? mark(count, top?.updated) : null;
 }
-export async function remove(id) {
-  await call('/storage/v1/object/photos', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [file(id), file(id, 'thumb')] }) });
-  await call(`/rest/v1/shots?id=eq.${id}`, { method: 'DELETE' });
+export async function remove(...ids) {
+  await call('/storage/v1/object/photos', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: ids.flatMap(id => [file(id), file(id, 'thumb')]) }) });
+  await call(`/rest/v1/shots?id=in.(${ids.join()})`, { method: 'DELETE' });
 }

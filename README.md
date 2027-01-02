@@ -50,6 +50,8 @@ Run the tests with `npm test` (Node 22 or newer).
 | `app/js/level.js` | Turns phone angle and light into instructions |
 | `app/js/camera.js` | Opens the camera, and its error messages |
 | `app/js/editor.js`, `geometry.js` | Editing, cropping and export |
+| `app/js/painter.js` | Draws a finished photo from the original and its edit |
+| `app/js/viewer.js` | Swiping through photos full screen |
 | `app/js/store.js` | Keeps photos in the browser (IndexedDB) |
 | `app/js/album.js`, `cloud.js` | Sign-in, and syncing photos with the account |
 | `app/js/config.js` | Your Supabase address and public key |

@@ -1,18 +1,19 @@
-import { Renderer, FILMS, mix } from './looks.js';
-import { drawCrop, editCrop, wholePicture, dragBox, turnBox } from './geometry.js';
+import { FILMS, mix } from './looks.js';
+import { Painter, freshEdit } from './painter.js';
+import { editCrop, wholePicture, dragBox, turnBox } from './geometry.js';
 import { gestures } from './gestures.js';
 
 const $ = s => document.querySelector(s);
-export const freshEdit = (film = 'plain') => ({ film, strength: 1, adjust: {}, ratio: 0, box: null, turns: 0, flip: false, angle: 0, zoom: 1, x: 0, y: 0, border: 'none', caption: '', stamp: false });
 
 export const ADJUST = [['light', 'Brightness', -1], ['contrast', 'Contrast', -1], ['warmth', 'Warmth', -1], ['color', 'Colour', -1], ['fade', 'Fade', -1], ['grain', 'Grain', -1], ['corners', 'Dark edges', -1], ['leak', 'Light leak', -1]];
 const RATIOS = [['Free', 'free'], ['Original', 0], ['1:1', 1], ['4:5', 4 / 5], ['3:4', 3 / 4], ['9:16', 9 / 16], ['4:3', 4 / 3], ['16:9', 16 / 9]];
 const BORDERS = [['none', 'None'], ['white', 'White'], ['black', 'Black'], ['print', 'Instant print']];
 
-export class Editor {
+export class Editor extends Painter {
   constructor({ onChange }) {
+    super();
     this.onChange = onChange; this.out = $('#photo'); this.panel = $('#panel');
-    this.work = document.createElement('canvas'); this.tab = 'film';
+    this.tab = 'film';
     document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => this.show(b.dataset.edit));
     $('#reset').onclick = () => { this.edit = freshEdit(); this.changed(true); this.show(this.tab); };
     gestures($('#table'), {
@@ -28,14 +29,8 @@ export class Editor {
     addEventListener('resize', () => this.img && this.render(true));
   }
 
-  async open(shot) {
-    this.img?.close?.();
-    this.shot = shot; this.edit = { ...freshEdit(), ...structuredClone(shot.edit) };
-    this.img = await decode(shot.blob); this.w = this.img.width; this.h = this.img.height;
-    this.gl ||= new Renderer();
-    this.show('film'); this.render(true);
-  }
-  close() { this.img?.close?.(); this.img = null; clearTimeout(this.hold); this.peek = false; }
+  async open(shot) { await this.load(shot); this.show('film'); this.render(true); }
+  close() { this.unload(); clearTimeout(this.hold); this.peek = false; }
 
   // True while the free crop box is on screen. The whole photo is shown then, not the cropped one.
   get freeing() { return this.tab === 'crop' && !!this.edit?.box; }
@@ -57,40 +52,6 @@ export class Editor {
     });
   }
 
-  // Draws the finished picture on `out`. `long` is the longest side of the photo itself, without its border.
-  paint(out, long, recrop = true, e = this.edit) {
-    const b = editCrop(this.w, this.h, e), k = Math.min(1, long / Math.max(b.w, b.h), this.gl.max / Math.max(b.w, b.h));
-    const w = Math.max(1, Math.round(b.w * k)), h = Math.max(1, Math.round(b.h * k));
-    if (recrop || this.work.width !== w || this.work.height !== h) { this.work.width = w; this.work.height = h; drawCrop(this.work.getContext('2d'), this.img, this.w, this.h, e, w, h); }
-    const look = this.peek ? mix('plain') : mix(e.film, e.strength, e.adjust);
-    const photo = this.gl.draw(this.work, w, h, look, { seed: .37 });
-    const s = Math.min(w, h), m = e.border === 'none' ? 0 : Math.round(s * .05), foot = e.border === 'print' ? Math.round(s * .2) : m;
-    out.width = w + m * 2; out.height = h + m + foot;
-    const c = out.getContext('2d');
-    c.fillStyle = e.border === 'black' ? '#151614' : '#fbfaf5'; c.fillRect(0, 0, out.width, out.height);
-    c.drawImage(photo, m, m);
-    this.place = { x: m, y: m, w, h };
-    if (e.stamp) {
-      const d = new Date(this.shot.id), t = `${String(d.getFullYear()).slice(2)}\u2002${d.getMonth() + 1}\u2002${d.getDate()}`;
-      c.font = `600 ${s * .05}px Saira, sans-serif`; c.textAlign = 'right'; c.fillStyle = '#ffb45c'; c.shadowColor = '#ff5a14'; c.shadowBlur = s * .014;
-      c.fillText(`'${t}`, m + w - s * .05, m + h - s * .05); c.shadowBlur = 0;
-    }
-    if (e.border === 'print' && e.caption) {
-      c.font = `500 ${s * .07}px Saira, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#2a2c29';
-      c.fillText(e.caption, out.width / 2, m + h + foot * .5, w);
-      c.textBaseline = 'alphabetic';
-    }
-  }
-
-  async export({ size, type }) {
-    const out = document.createElement('canvas');
-    await document.fonts.load('600 20px Saira');
-    this.paint(out, size === 'full' ? 4096 : 1080, true);
-    const blob = await new Promise(r => out.toBlob(r, `image/${type}`, .94));
-    const dims = [out.width, out.height]; out.width = out.height = 1; this.render(true);
-    if (!blob) throw new Error('export');
-    return { blob, dims };
-  }
   async thumb() {
     const out = document.createElement('canvas'); this.paint(out, 360, true); this.render(true);
     return new Promise(r => out.toBlob(r, 'image/jpeg', .82));
@@ -177,17 +138,4 @@ export class Editor {
     cap.hidden = e.border !== 'print'; this.panel.append(cap);
   }
   note(t) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = t; this.panel.append(p); return p; }
-}
-
-// Reads a photo the right way up and keeps it under 4096 px, the safe canvas size on phones.
-export async function decode(blob) {
-  const url = URL.createObjectURL(blob);
-  try {
-    const img = new Image(); img.src = url; await img.decode();
-    const k = Math.min(1, 4096 / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    c.close = () => { c.width = c.height = 1; };
-    return c;
-  } finally { URL.revokeObjectURL(url); }
 }

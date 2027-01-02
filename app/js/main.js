@@ -3,7 +3,9 @@ import { attitude, advise, aimPoint, brighten, meterLight } from './level.js';
 import { FILMS, film, mix, Renderer } from './looks.js';
 import { coverCrop } from './geometry.js';
 import { Camera, cameraHelp, EV } from './camera.js';
-import { Editor, freshEdit, decode, ADJUST } from './editor.js';
+import { Editor, ADJUST } from './editor.js';
+import { freshEdit, decode, renderShot } from './painter.js';
+import { Viewer } from './viewer.js';
 import { gestures } from './gestures.js';
 import * as album from './album.js';
 
@@ -202,9 +204,11 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- taking the photo ---------- */
 const wait = ms => new Promise(r => setTimeout(r, ms));
+const lost = e => { console.warn(e); toast('That photo did not save. Try again.'); };
 async function shoot() {
   if (state.busy) { state.cancel = true; return; }
   if (!cam.ready) return;
+  if (waitingShots >= 8) { toast('Saving your photos. Ready again in a moment.'); return; } // keeps a long burst from filling the phone's memory
   state.busy = true; state.cancel = false;
   try {
     for (let n = state.timer; n > 0 && !state.cancel; n--) { $('#count').textContent = n; await wait(1000); }
@@ -216,88 +220,179 @@ async function shoot() {
     const g = c.getContext('2d'); if (cam.front) { g.translate(c.width, 0); g.scale(-1, 1); }
     g.drawImage(v, x * v.videoWidth, y * v.videoHeight, w * v.videoWidth, h * v.videoHeight, 0, 0, c.width, c.height);
     const b = $('#blades'); b.classList.remove('snap'); void b.offsetWidth; b.classList.add('snap'); navigator.vibrate?.(30);
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .95)); c.width = c.height = 1;
-    await addShot(blob, state.film, adjust);
-  } catch (e) { console.warn(e); toast('That photo did not save. Try again.'); }
+    // The photo is taken. Packing and saving it happens in the background, so the shutter is ready again straight away.
+    saveCapture(c, newId(), state.film, adjust).then(() => { const l = $('#open-roll'); l.classList.remove('pop'); void l.offsetWidth; l.classList.add('pop'); redrawPhotos(); }, lost);
+  } catch (e) { lost(e); }
   finally { state.busy = false; $('#count').textContent = ''; }
 }
 $('#shutter').onclick = shoot;
 
-async function addShot(blob, filmId, adjust = {}) {
-  const shot = { id: Date.now(), blob, thumb: blob, edit: { ...freshEdit(filmId), adjust }, mode: state.mode };
-  await edit(shot);
-  await saveNow();
+let lastId = 0, waitingShots = 0;
+const newId = () => lastId = Math.max(Date.now(), lastId + 1);
+async function saveCapture(canvas, id, filmId, adjust) {
+  waitingShots++;
+  try {
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', .95)); canvas.width = canvas.height = 1;
+    if (!blob) throw new Error('capture');
+    return await addShot(blob, filmId, adjust, id);
+  } finally { waitingShots--; }
+}
+async function addShot(blob, filmId, adjust = {}, id = newId()) {
+  const shot = { id, blob, edit: { ...freshEdit(filmId), adjust }, mode: state.mode };
+  shot.thumb = (await renderShot(shot, 360, { quality: .82 })).blob;
+  await keep(shot); return shot;
+}
+async function keep(shot) {
+  if (!await album.put(shot) && !state.warned) { state.warned = true; toast('This browser will not keep photos. Save them before you close the page.'); }
+  setLast(shot);
 }
 
 /* ---------- editor ---------- */
 const editor = new Editor({ onChange: () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 600); } });
+// Originals from the account are kept for a moment, so viewing, editing and saving one photo downloads it once.
+const originals = new Map();
+async function withOriginal(shot) {
+  if (shot.blob) return shot;
+  const blob = originals.get(shot.id) || await album.original(shot);
+  originals.delete(shot.id); originals.set(shot.id, blob); if (originals.size > 4) originals.delete(originals.keys().next().value);
+  return { ...shot, blob };
+}
 async function edit(shot) {
-  if (!shot.blob) { toast('Opening photo'); shot = { ...shot, blob: await album.original(shot) }; }
-  current = shot; go('edit');
+  if (!shot.blob && !originals.has(shot.id)) toast('Opening photo');
+  shot = await withOriginal(shot); if (state.view !== 'view') return;
+  current = { ...shot }; shot = current; go('edit');
   try { await editor.open(shot); } catch (e) { current = null; history.back(); throw e; }
 }
-async function saveNow() {
+let saving = Promise.resolve();
+function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
-  if (!current || !editor.img) return;
-  const shot = current; shot.edit = structuredClone(editor.edit); shot.thumb = await editor.thumb();
-  if (!await album.put(shot) && !state.warned) { state.warned = true; toast('This browser will not keep photos. Save them before you close the page.'); }
-  setLast(shot);
+  if (!current || !editor.img) return saving;
+  const shot = current; shot.edit = structuredClone(editor.edit);
+  return saving = editor.thumb().then(t => { shot.thumb = t; return keep(shot); }).catch(e => { console.warn(e); toast('That change did not save. Try again.'); });
 }
 let lastUrl; function setLast(shot) { const i = $('#last'); if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = shot && URL.createObjectURL(shot.thumb); i.hidden = !shot; if (shot) i.src = lastUrl; else i.removeAttribute('src'); }
 
 /* ---------- export ---------- */
 // iPads say they are Macs, but Macs have no touch screen.
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-let file, fileUrl, job = 0;
+const GROUP = 20; // more at once can run a phone out of memory
+let batch = [], part = 0, files = [], fileUrl, job = 0;
+const plural = n => `${n} ${n === 1 ? 'photo' : 'photos'}`;
+const two = n => String(n).padStart(2, '0');
+function fileName(id, type) {
+  const d = new Date(id);
+  return `cam-guide-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}-${String(id).slice(-3)}.${type === 'jpeg' ? 'jpg' : 'png'}`;
+}
+function openSave(shots) { batch = shots; part = 0; $('#export').showModal(); prepare(); }
 async function prepare() {
-  const mine = ++job, size = $('[name=size]:checked').value, type = $('[name=type]:checked').value, dl = $('#download'), sh = $('#share');
-  file = null; dl.setAttribute('aria-disabled', true); dl.removeAttribute('href'); sh.disabled = true; $('#export-status').textContent = 'Preparing your photo';
-  await wait(30);
-  let made;
-  try { made = await editor.export({ size, type }); }
-  catch (e) { console.warn(e); if (mine === job) $('#export-status').textContent = size === 'full' ? 'Your phone could not make the full size. Choose 1080 px.' : 'Your phone could not make this photo. Close other apps and try again.'; return; }
-  try {
-    const { blob, dims } = made;
+  const mine = ++job, size = $('[name=size]:checked').value, type = $('[name=type]:checked').value, dl = $('#download'), sh = $('#share'), say = t => { $('#export-status').textContent = t; };
+  const group = batch.slice(part * GROUP, (part + 1) * GROUP), many = batch.length > 1, made = []; let dims;
+  files = []; dl.disabled = sh.disabled = true; $('#save-note').textContent = '';
+  $('#export-h').textContent = many ? `Save ${plural(batch.length)}` : 'Save your photo';
+  if (many) $('#export-photo').hidden = true;
+  for (const [i, shot] of group.entries()) {
+    say(many ? `Preparing ${part * GROUP + i + 1} of ${batch.length}` : 'Preparing your photo');
+    try { const r = await renderShot(await withOriginal(shot), size === 'full' ? 4096 : 1080, { type }); dims = r.dims; if (mine === job) made.push(new File([r.blob], fileName(shot.id, type), { type: r.blob.type })); }
+    catch (e) { console.warn(e); if (mine === job) say(e.kind ? 'Connect to the internet to save photos from your account.' : size === 'full' ? 'Your phone could not make the full size. Choose 1080 px.' : 'Your phone could not make this photo. Close other apps and try again.'); return; }
     if (mine !== job) return;
-    const d = new Date(current.id), p = n => String(n).padStart(2, '0');
-    file = new File([blob], `cam-guide-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${type === 'jpeg' ? 'jpg' : 'png'}`, { type: blob.type });
-    if (fileUrl) URL.revokeObjectURL(fileUrl); fileUrl = URL.createObjectURL(file);
-    dl.href = fileUrl; dl.download = file.name; dl.removeAttribute('aria-disabled');
-    const can = !!navigator.canShare?.({ files: [file] }), photo = $('#export-photo');
-    photo.src = fileUrl; photo.hidden = false;
-    sh.hidden = !can; sh.disabled = false;
-    // iPhone: only the share sheet (or holding the photo) can reach Photos; a download goes to the Files app.
-    // Other phones: a download lands in the Download folder, which the gallery can show.
-    sh.textContent = IOS ? 'Save to Photos' : 'Share'; dl.textContent = IOS ? 'Save to Files' : 'Save to phone';
-    const main = IOS ? sh : dl; for (const b of [sh, dl]) b.classList.toggle('quiet', b !== main); sh.style.order = main === sh ? 0 : 1;
-    $('#save-note').textContent = !IOS ? 'Look for it in your gallery, in the Download album.'
-      : can ? 'Next, tap Save Image. You can also touch and hold the photo above.' : 'Touch and hold the photo above, then tap Save to Photos.';
-    $('#export-status').textContent = `${dims[0]} x ${dims[1]} px, ${(blob.size / 1e6).toFixed(1)} MB`;
-  } catch (e) { console.warn(e); if (mine === job) $('#export-status').textContent = 'Saving did not start. Reload the page and open this photo from your library.'; }
+  }
+  files = made;
+  const can = !!navigator.canShare?.({ files }) && (IOS || files.length <= 10), photo = $('#export-photo'), mb = (files.reduce((n, f) => n + f.size, 0) / 1e6).toFixed(1);
+  if (!many) { if (fileUrl) URL.revokeObjectURL(fileUrl); fileUrl = URL.createObjectURL(files[0]); photo.src = fileUrl; photo.hidden = false; }
+  // iPhone: only the share sheet (or holding a photo) can reach Photos; a download goes to the Files app.
+  // Other phones: a download lands in the Download folder, which the gallery can show.
+  sh.hidden = !can; sh.disabled = dl.disabled = false;
+  sh.textContent = IOS ? 'Save to Photos' : 'Share'; dl.textContent = IOS ? 'Save to Files' : 'Save to phone';
+  const main = IOS ? sh : dl; for (const b of [sh, dl]) b.classList.toggle('quiet', b !== main); sh.style.order = main === sh ? 0 : 1;
+  $('#save-note').textContent = !IOS ? (many ? 'Look in your gallery, in the Download album. If your browser asks to download several files, allow it.' : 'Look for it in your gallery, in the Download album.')
+    : !can ? (many ? 'This browser can only save photos one at a time. Open the site in Safari to save them together.' : 'Touch and hold the photo above, then tap Save to Photos.')
+    : many ? `Next, tap Save ${files.length} Images.` : 'Next, tap Save Image. You can also touch and hold the photo above.';
+  say(!many ? `${dims[0]} x ${dims[1]} px, ${mb} MB` : batch.length > GROUP ? `Photos ${part * GROUP + 1} to ${part * GROUP + files.length} of ${batch.length} are ready, ${mb} MB` : `${plural(files.length)} ready, ${mb} MB`);
 }
-$('#save').onclick = () => { $('#export').showModal(); prepare(); };
+// Big selections are saved in groups: when one is done, the next is prepared.
+function groupDone() {
+  if ((part + 1) * GROUP < batch.length) { part++; prepare(); return; }
+  $('#export').close(); if (state.picked) pickMode(false);
+}
+$('#save').onclick = () => openSave([{ ...current, edit: structuredClone(editor.edit) }]);
 $$('#export input').forEach(i => i.onchange = prepare);
-$('#share').onclick = async () => { try { await navigator.share({ files: [file] }); $('#export').close(); } catch (e) { if (e.name !== 'AbortError') $('#export-status').textContent = 'That did not work. Touch and hold the photo above to save it.'; } };
-$('#download').onclick = () => setTimeout(() => $('#export').close(), 300);
+$('#export').addEventListener('close', () => { job++; files = []; $('#export-photo').hidden = true; });
+$('#share').onclick = async () => { try { await navigator.share({ files }); groupDone(); } catch (e) { if (e.name !== 'AbortError') $('#export-status').textContent = batch.length > 1 ? 'That did not work. Choose fewer photos and try again.' : 'That did not work. Touch and hold the photo above to save it.'; } };
+$('#download').onclick = async () => {
+  const mine = job; $('#download').disabled = true;
+  for (const f of files) { const a = document.createElement('a'), url = URL.createObjectURL(f); a.href = url; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); await wait(files.length > 1 ? 350 : 50); }
+  if (mine === job) groupDone();
+};
 
-/* ---------- roll ---------- */
-let urls = [], rollTurn = 0;
+/* ---------- library: the grid ---------- */
+let urls = [], rollTurn = 0, rollKey = null, shown = [];
 async function drawRoll() {
-  const turn = ++rollTurn, shots = await album.all(); if (turn !== rollTurn) return; urls.forEach(URL.revokeObjectURL); urls = [];
-  $('#empty').hidden = shots.length > 0;
-  $('#grid').replaceChildren(...shots.map(s => {
-    const d = document.createElement('div'), url = URL.createObjectURL(s.thumb); urls.push(url); d.className = 'shot';
-    const when = new Date(s.id).toLocaleString();
-    d.innerHTML = `<button aria-label="Edit photo from ${when}"><img src="${url}" alt=""></button><button class="del" aria-label="Delete photo from ${when}"><svg><use href="#i-bin"/></svg></button>`;
-    d.children[0].onclick = () => edit(s).catch(e => toast(e.kind === 'offline' ? 'Connect to the internet to open this photo.' : 'That photo could not be opened.'));
-    d.children[1].onclick = async () => { 
-      if (!confirm(s.owner ? 'Delete this photo from your account? It disappears for everyone who uses this login. You cannot undo this.' : 'Delete this photo? You cannot undo this.')) return;
-      try { await album.remove(s); } catch { toast('The photo was not deleted. Check your internet and try again.'); }
-      await drawRoll(); setLast((await album.all())[0]);
-    };
-    return d;
-  }));
+  const turn = ++rollTurn, shots = await album.all(); if (turn !== rollTurn) return;
+  const key = shots.map(s => `${s.id}:${s.updated}`).join(); shown = shots;
+  $('#empty').hidden = shots.length > 0; $('#select').hidden = !shots.length;
+  if (key !== rollKey) {
+    rollKey = key; urls.forEach(URL.revokeObjectURL); urls = [];
+    $('#grid').replaceChildren(...shots.map(s => {
+      const b = document.createElement('button'), url = URL.createObjectURL(s.thumb); urls.push(url); b.className = 'shot'; b.dataset.id = s.id;
+      b.innerHTML = `<img src="${url}" alt="Photo from ${new Date(s.id).toLocaleString()}" loading="lazy" decoding="async"><i><svg><use href="#i-check"/></svg></i>`;
+      b.onclick = () => { if (!state.picked) return openViewer(s.id); state.picked.has(s.id) ? state.picked.delete(s.id) : state.picked.add(s.id); drawPicks(); };
+      return b;
+    }));
+  }
+  if (state.picked) { const ids = new Set(shots.map(s => s.id)); for (const id of state.picked) if (!ids.has(id)) state.picked.delete(id); if (!shots.length) return pickMode(false); }
+  drawPicks();
 }
+function pickMode(on) { state.picked = on ? new Set() : null; drawPicks(); }
+function drawPicks() {
+  const p = state.picked, n = p?.size || 0, every = n > 0 && n === shown.length;
+  $('#view-roll').classList.toggle('picking', !!p);
+  $('#roll-title').textContent = !p ? 'Your photos' : n ? `${n} selected` : 'Select photos';
+  $('#select').textContent = p ? 'Cancel' : 'Select'; $('#pick-all').hidden = !p; $('#pick-all').textContent = every ? 'Select none' : 'Select all';
+  $('#roll-add').hidden = !!p; $('#pick-bar').hidden = !p; $('#pick-save').disabled = $('#pick-delete').disabled = !n;
+  for (const b of $('#grid').children) p ? b.setAttribute('aria-pressed', p.has(+b.dataset.id)) : b.removeAttribute('aria-pressed');
+}
+const picked = () => shown.filter(s => state.picked.has(s.id));
+$('#select').onclick = () => pickMode(!state.picked);
+$('#pick-all').onclick = () => { state.picked = new Set(state.picked.size === shown.length ? [] : shown.map(s => s.id)); drawPicks(); };
+$('#pick-save').onclick = () => openSave(picked());
+$('#pick-delete').onclick = async () => { if (await removeShots(picked())) pickMode(false); };
+
+async function removeShots(shots) {
+  const it = shots.length === 1 ? 'this photo' : `these ${shots.length} photos`;
+  if (!confirm(shots.some(s => s.owner) ? `Delete ${it} from your account? This deletes ${shots.length === 1 ? 'it' : 'them'} for everyone who uses this login. You cannot undo this.` : `Delete ${it}? You cannot undo this.`)) return false;
+  let ok = true;
+  try { await album.remove(shots); } catch { ok = false; toast(shots.length === 1 ? 'The photo was not deleted. Check your internet and try again.' : 'Some photos were not deleted. Check your internet and try again.'); }
+  setLast((await album.all())[0]); await redrawPhotos(); return ok;
+}
+
+/* ---------- library: one photo at a time, swipe for the next ---------- */
+const sharpOnes = new Map();
+const viewer = new Viewer($('#swipe'), {
+  async sharp(shot) {
+    const have = sharpOnes.get(shot.id); if (have?.updated === shot.updated) return have.url;
+    const { blob } = await renderShot(await withOriginal(shot), 1800, { quality: .9 }), url = URL.createObjectURL(blob);
+    if (have) URL.revokeObjectURL(have.url); sharpOnes.delete(shot.id); sharpOnes.set(shot.id, { updated: shot.updated, url });
+    if (sharpOnes.size > 12) { const [id, old] = sharpOnes.entries().next().value; URL.revokeObjectURL(old.url); sharpOnes.delete(id); }
+    return url;
+  },
+  onMove(i, n, shot) {
+    $('#view-title').textContent = new Date(shot.id).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    $('#view-count').textContent = `${i + 1} of ${n}`; $('#prev').disabled = !i; $('#next').disabled = i === n - 1;
+  },
+});
+let openAt;
+function openViewer(id) { openAt = id; go('view'); }
+async function drawViewer() {
+  const shots = await album.all(); if (state.view !== 'view') return;
+  if (!shots.length) return history.back();
+  viewer.set(shots, openAt ?? viewer.shot?.id); openAt = undefined;
+}
+const redrawPhotos = () => state.view === 'view' ? drawViewer() : state.view === 'roll' ? drawRoll() : undefined;
+$('#prev').onclick = () => viewer.step(-1); $('#next').onclick = () => viewer.step(1);
+addEventListener('keydown', e => { const n = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (n && state.view === 'view' && !$('dialog[open]')) { e.preventDefault(); viewer.step(n); } });
+$('#view-save').onclick = () => openSave([viewer.shot]);
+$('#view-delete').onclick = () => removeShots([viewer.shot]);
+$('#view-edit-btn').onclick = () => edit(viewer.shot).catch(e => toast(e.kind === 'offline' ? 'Connect to the internet to edit this photo.' : 'That photo could not be opened.'));
 
 /* ---------- account ---------- */
 async function drawAccount() {
@@ -308,7 +403,7 @@ async function drawAccount() {
   $('#account-btn').textContent = u ? 'Sign out' : 'Sign in';
   $('#roll-note').textContent = u ? 'To put a photo in your phone\u2019s own gallery, open it and tap Save.' : 'Photos here are stored only in this browser. Save the ones you want to keep to your phone.';
 }
-let redraw; album.onChange(() => { clearTimeout(redraw); redraw = setTimeout(async () => { drawAccount(); if (state.view === 'roll') drawRoll(); if (!current) setLast((await album.all())[0]); }, 120); });
+let redraw; album.onChange(() => { clearTimeout(redraw); redraw = setTimeout(async () => { drawAccount(); redrawPhotos(); if (!current) setLast((await album.all())[0]); }, 120); });
 $('#account-btn').onclick = async () => {
   if (!album.user()) { $('#login-error').textContent = ''; $('#login').showModal(); return; }
   const n = await album.waiting();
@@ -332,15 +427,16 @@ $('#login-form').onsubmit = async e => {
 /* ---------- moving between screens ---------- */
 function show(view) {
   const from = state.view; state.view = view; $('#toast').classList.remove('on');
-  for (const v of ['camera', 'edit', 'roll']) $(`#view-${v}`).hidden = v !== view;
+  for (const v of ['camera', 'edit', 'roll', 'view']) $(`#view-${v}`).hidden = v !== view;
   $$('dialog[open]').forEach(d => d.close());
-  if (from === 'edit' && view !== 'edit') leaveEditor().then(() => view === 'roll' && drawRoll());
-  else if (view === 'roll') { drawRoll(); album.sync(); }
+  if (from === 'edit' && view !== 'edit') leaveEditor().then(redrawPhotos);
+  else if (view === 'roll' || view === 'view') { redrawPhotos(); album.sync(); }
+  if (view !== 'roll' && state.picked) pickMode(false);
   if (view === 'camera') { layout(); if (state.on) cam.stream ? run() : openCamera(); }
 }
-async function leaveEditor() { if (saveTimer) await saveNow(); if (state.view !== 'edit') { current = null; editor.close(); } }
+async function leaveEditor() { if (saveTimer) saveNow(); await saving; if (state.view !== 'edit') { current = null; editor.close(); } }
 function go(view) { history.pushState({ view }, ''); show(view); }
-addEventListener('popstate', e => show(e.state?.view === 'roll' ? 'roll' : 'camera'));
+addEventListener('popstate', e => show(['roll', 'view'].includes(e.state?.view) ? e.state.view : 'camera'));
 $$('[data-back]').forEach(b => b.onclick = () => history.back());
 $$('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 $$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
@@ -378,9 +474,14 @@ gestures($('#finder'), {
 /* ---------- adding photos from the phone ---------- */
 $$('[data-import]').forEach(b => b.onclick = () => $('#file').click());
 $('#file').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const c = await decode(f); const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .95)); c.close(); await addShot(blob, 'plain'); }
-  catch { toast('That file could not be opened. Choose a JPG or PNG photo.'); }
+  const list = [...e.target.files]; e.target.value = ''; if (!list.length) return;
+  let shot, bad = 0;
+  for (const [i, f] of list.entries()) {
+    if (list.length > 1) toast(`Adding ${i + 1} of ${list.length}`);
+    try { const c = await decode(f); const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .95)); c.close(); shot = await addShot(blob, 'plain'); } catch (x) { console.warn(x); bad++; }
+  }
+  if (shot) { if (state.view === 'camera') go('roll'); if (list.length === 1) openViewer(shot.id); else await drawRoll(); }
+  if (bad) toast(list.length === 1 ? 'That file could not be opened. Choose a JPG or PNG photo.' : `${bad} of ${list.length} files could not be opened. Choose JPG or PNG photos.`);
 };
 $('#ghost-file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -388,12 +489,13 @@ $('#ghost-file').onchange = async e => {
   try { await i.decode(); setGuide(guidesFor(state.mode).find(g => g.id === 'ghost')); } catch { i.removeAttribute('src'); toast('That file could not be opened. Choose a JPG or PNG photo.'); }
 };
 
-setInterval(() => { if (state.view === 'roll' && !document.hidden) album.check(); }, 10000);
+setInterval(() => { if (['roll', 'view'].includes(state.view) && !document.hidden) album.check(); }, 10000);
 
 /* ---------- start ---------- */
 $('#addr').textContent = location.host + location.pathname; $('#anyway').onclick = () => { document.body.classList.add('anyway'); layout(); };
 history.replaceState({ view: 'camera' }, '');
 setMode(['food', 'people', 'scenery'].includes(recall('mode')) ? recall('mode') : 'food');
+addEventListener('beforeunload', e => { if (waitingShots) e.preventDefault(); });
 new ResizeObserver(layout).observe($('#finder-wrap'));
 album.all().then(s => setLast(s[0])); drawAccount(); album.sync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});

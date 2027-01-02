@@ -24,10 +24,14 @@ export async function put(shot) {
 // The original photo: from this phone if it is still here, otherwise from the account.
 export async function original(shot) { return shot.blob || cloud.download(shot.id, 'full'); }
 
-export async function remove(shot) {
-  const now = (await local.all()).find(s => s.id === shot.id);
-  if (now?.uploaded) await cloud.remove(shot.id);
-  await local.remove(shot.id);
+export async function remove(shots) {
+  const ids = new Set(shots.map(s => s.id)), now = (await local.all()).filter(s => ids.has(s.id));
+  for (const s of now.filter(x => !x.uploaded)) await local.remove(s.id);
+  const up = now.filter(x => x.uploaded).map(s => s.id);
+  for (let i = 0; i < up.length; i += 50) { // in groups, so a lost connection never leaves a half-deleted photo behind here
+    const part = up.slice(i, i + 50); await cloud.remove(...part);
+    for (const id of part) await local.remove(id);
+  }
 }
 
 /* ---------- account ---------- */
